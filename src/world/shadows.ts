@@ -1,7 +1,5 @@
 import {
   DepthTexture,
-  LessEqualCompare,
-  LinearFilter,
   Matrix4,
   NearestFilter,
   OrthographicCamera,
@@ -33,8 +31,7 @@ export function bakeShadows(
 
   const width = Math.min(size, renderer.capabilities.maxTextureSize);
   const depth = new DepthTexture(width, width / 2, UnsignedIntType);
-  depth.compareFunction = LessEqualCompare;
-  depth.minFilter = depth.magFilter = LinearFilter;
+  depth.minFilter = depth.magFilter = NearestFilter; // read with texelFetch
   const target = new WebGLRenderTarget(width, width / 2, {
     format: RedFormat,
     minFilter: NearestFilter,

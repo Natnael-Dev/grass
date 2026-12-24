@@ -1,7 +1,7 @@
 // Shared by every world material: light, shadow, wind and haze.
 uniform sampler2D uField;
 uniform sampler2D uNoise;
-uniform highp sampler2DShadow uShadow;
+uniform highp sampler2D uShadow; // plain depth; compared by hand, see shadowMap()
 uniform mat4 uShadowMatrix;
 uniform vec3 uSun;
 uniform float uTime;
@@ -31,11 +31,30 @@ float cloudShade(vec2 xz) {
   return mix(0.1, 1.0, smoothstep(0.44, 0.58, n));
 }
 
+// A soft-edged depth comparison over four texels. The built-in shadow sampler does the same job,
+// but reading one while placing vertices crashes some Direct3D drivers.
+float shadowMap(vec3 c) {
+  ivec2 last = textureSize(uShadow, 0) - 1;
+  vec2 at = c.xy * vec2(last + 1) - 0.5;
+  ivec2 i = ivec2(floor(at));
+  vec2 f = at - vec2(i);
+  ivec2 a = clamp(i, ivec2(0), last);
+  ivec2 b = clamp(i + 1, ivec2(0), last);
+  vec4 depth = vec4(
+    texelFetch(uShadow, a, 0).r,
+    texelFetch(uShadow, ivec2(b.x, a.y), 0).r,
+    texelFetch(uShadow, ivec2(a.x, b.y), 0).r,
+    texelFetch(uShadow, b, 0).r
+  );
+  vec4 lit = step(vec4(c.z), depth);
+  return mix(mix(lit.x, lit.y, f.x), mix(lit.z, lit.w, f.x), f.y);
+}
+
 float shadowAt(vec3 p) {
   float cloud = cloudShade(p.xz);
   vec3 c = (uShadowMatrix * vec4(p, 1.0)).xyz;
   if (any(lessThan(c, vec3(0.0))) || any(greaterThan(c, vec3(1.0)))) return cloud;
-  return textureLod(uShadow, c, 0.0) * cloud;
+  return shadowMap(c) * cloud;
 }
 
 // How much a slope of this normal catches the low sun.
