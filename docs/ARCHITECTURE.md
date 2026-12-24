@@ -39,14 +39,17 @@ scripts/             cloud bake, size check, performance measurement
   saves vertex work, and the remaining blades get wider.
 - **Light is per vertex on grass.** Overdraw is high, so the fragment shader does almost nothing.
 - **Shadows are baked once.** The trees never move, and the sun only when the time of day changes. A single 4096×2048 map of the whole
-  meadow is drawn at load and gives sharp shadows far beyond what a per-frame map could. If you ever
+  meadow is drawn at load and gives sharp shadows far beyond what a per-frame map could. It is read with
+  `texelFetch` and compared in our own code: the built-in shadow sampler, read from a vertex shader,
+  crashed Direct3D on an AMD Radeon 780M. If you ever
   move the sun, this is the part to rethink. Leaves sway but their shadows do not.
 - **Clouds are an image.** `npm run bake:clouds` ray-marches them into `public/clouds.webp` (light on top,
   coverage below). Their shade on the ground is a separate drifting noise, not a projection of them.
 - **`landscape.ts` is the single source of the ground.** The mesh, the grass (through a field texture),
   the player and the tests all use the same height function.
 - **Quality** starts from a tier chosen by device hints, then `AdaptiveLoad` trims resolution and blade
-  count when frames are slow. A failed step up doubles the wait before the next one.
+  count when frames are slow. A failed step up doubles the wait before the next one. If the graphics context is lost and does not
+  come back, the page reloads one tier lower and remembers that for a week (`core/fallback.ts`).
 
 ## Debugging
 

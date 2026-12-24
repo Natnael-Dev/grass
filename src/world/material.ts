@@ -4,7 +4,6 @@ import {
   HalfFloatType,
   DataUtils,
   DepthTexture,
-  LessEqualCompare,
   LinearFilter,
   LinearMipmapLinearFilter,
   Matrix4,
@@ -55,7 +54,6 @@ export function createWorldUniforms(field: Field): WorldUniforms {
 
   // Something valid to bind while the real shadow map is being drawn.
   const noShadow = new DepthTexture(1, 1);
-  noShadow.compareFunction = LessEqualCompare;
   noShadow.needsUpdate = true;
 
   return {
