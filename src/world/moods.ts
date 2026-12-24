@@ -1,152 +1,163 @@
-import type { MoodName } from '../core/types';
+import { Vector3, type IUniform } from 'three';
+import { clamp, damp, lerp } from '../core/math';
+import { SUN } from './landscape';
+import type { WorldUniforms } from './material';
 
-export interface MoodPreset {
-  skyTop: string;
-  skyMid: string;
-  skyHorizon: string;
-  discColor: string;
-  discElevationDeg: number;
-  discAzimuthDeg: number;
-  discSize: number;
-  discHalo: number;
-  lightColor: string;
-  lightIntensity: number;
-  ambientColor: string;
-  ambientIntensity: number;
-  grassBase: string;
-  grassTip: string;
-  terrainColor: string;
-  ridge: [string, string, string];
-  fogColor: string;
-  fogDensity: number;
-  cloudColor: string;
-  cloudCover: number;
-  starsAmount: number;
-  firefliesAmount: number;
-  windStrength: number;
-  vignette: number;
-  audio: {
-    wind: number;
-    birds: number;
-    crickets: number;
-  };
+export type MoodName = 'golden' | 'morning' | 'night';
+export const MOODS: readonly MoodName[] = ['golden', 'morning', 'night'];
+
+type Rgb = readonly [number, number, number];
+interface Mood {
+  sun: Rgb;
+  sunLight: Rgb;
+  skyLight: Rgb;
+  hazeFar: Rgb;
+  hazeSun: Rgb;
+  /** Haze per metre away from the sun, and toward it. */
+  haze: readonly [number, number];
+  skyTint: Rgb;
+  glow: Rgb;
+  shafts: Rgb;
+  exposure: number;
+  saturation: number;
 }
 
-export const MOOD_PRESETS: Record<MoodName, Readonly<MoodPreset>> = {
-  dawn: {
-    skyTop: '#4a5a9c',
-    skyMid: '#c88fb0',
-    skyHorizon: '#ffc9a3',
-    discColor: '#fff0d0',
-    discElevationDeg: 6,
-    discAzimuthDeg: 35,
-    discSize: 0.03,
-    discHalo: 0.35,
-    lightColor: '#ffd9b8',
-    lightIntensity: 0.9,
-    ambientColor: '#8e86b8',
-    ambientIntensity: 0.55,
-    grassBase: '#2f6b4a',
-    grassTip: '#a8d878',
-    terrainColor: '#355f3d',
-    ridge: ['#7a6f9c', '#9a86a8', '#c09aac'],
-    fogColor: '#e8b9a8',
-    fogDensity: 0.02,
-    cloudColor: '#ffd2c0',
-    cloudCover: 0.45,
-    starsAmount: 0,
-    firefliesAmount: 0,
-    windStrength: 0.75,
-    vignette: 0.3,
-    audio: {
-      wind: 0.7,
-      birds: 0.9,
-      crickets: 0,
-    },
-  },
+const toward = (elevation: number, azimuth: number): Rgb => {
+  const e = (elevation * Math.PI) / 180;
+  const a = (azimuth * Math.PI) / 180;
+  return [Math.cos(e) * Math.cos(a), Math.sin(e), Math.cos(e) * Math.sin(a)];
+};
+
+const LOOKS: Record<MoodName, Mood> = {
+  // Graded against the reference video. The other two are variations of it.
   golden: {
-    skyTop: '#5b8fd0',
-    skyMid: '#f0b27a',
-    skyHorizon: '#ffd89a',
-    discColor: '#fff3c4',
-    discElevationDeg: 14,
-    discAzimuthDeg: 30,
-    discSize: 0.036,
-    discHalo: 0.45,
-    lightColor: '#ffcf8a',
-    lightIntensity: 1.1,
-    ambientColor: '#a8a0b0',
-    ambientIntensity: 0.6,
-    grassBase: '#3d7a3a',
-    grassTip: '#d4e36a',
-    terrainColor: '#4a7a3a',
-    ridge: ['#8a9a7a', '#b0a890', '#d6bf9a'],
-    fogColor: '#f3cf9f',
-    fogDensity: 0.016,
-    cloudColor: '#fff0d8',
-    cloudCover: 0.4,
-    starsAmount: 0,
-    firefliesAmount: 0,
-    windStrength: 0.9,
-    vignette: 0.22,
-    audio: {
-      wind: 0.8,
-      birds: 0.6,
-      crickets: 0,
-    },
+    sun: SUN,
+    sunLight: [2.85, 2.08, 1.12],
+    skyLight: [0.31, 0.37, 0.23],
+    hazeFar: [0.1, 0.125, 0.11],
+    hazeSun: [0.46, 0.37, 0.24],
+    haze: [0.0007, 0.003],
+    skyTint: [1, 1, 1],
+    glow: [1, 1, 1],
+    shafts: [1.55, 1.12, 0.62],
+    exposure: 1.08,
+    saturation: 1.08,
+  },
+  morning: {
+    sun: toward(13, -84),
+    sunLight: [2.3, 1.72, 1.2],
+    skyLight: [0.4, 0.45, 0.4],
+    hazeFar: [0.3, 0.34, 0.36],
+    hazeSun: [0.78, 0.62, 0.46],
+    haze: [0.011, 0.017],
+    skyTint: [0.98, 0.94, 0.98],
+    glow: [0.75, 0.6, 0.5],
+    shafts: [1.3, 0.98, 0.72],
+    exposure: 1.02,
+    saturation: 1.02,
   },
   night: {
-    skyTop: '#060b24',
-    skyMid: '#101b4a',
-    skyHorizon: '#24366e',
-    discColor: '#f4f1e0',
-    discElevationDeg: 38,
-    discAzimuthDeg: 25,
-    discSize: 0.026,
-    discHalo: 0.3,
-    lightColor: '#8fa8ff',
-    lightIntensity: 0.45,
-    ambientColor: '#1c2a5c',
-    ambientIntensity: 0.5,
-    grassBase: '#0c2a2a',
-    grassTip: '#2f6f5a',
-    terrainColor: '#0d2a28',
-    ridge: ['#101a3c', '#16254f', '#1d2f62'],
-    fogColor: '#0f1a3a',
-    fogDensity: 0.02,
-    cloudColor: '#3a4a8a',
-    cloudCover: 0.35,
-    starsAmount: 1,
-    firefliesAmount: 1,
-    windStrength: 0.55,
-    vignette: 0.38,
-    audio: {
-      wind: 0.5,
-      birds: 0,
-      crickets: 0.9,
-    },
+    sun: toward(29, -106),
+    sunLight: [0.27, 0.36, 0.52],
+    skyLight: [0.03, 0.045, 0.07],
+    hazeFar: [0.009, 0.015, 0.027],
+    hazeSun: [0.035, 0.05, 0.075],
+    haze: [0.003, 0.006],
+    skyTint: [0.035, 0.05, 0.095],
+    glow: [0.05, 0.075, 0.12],
+    shafts: [0.12, 0.16, 0.24],
+    exposure: 2.5,
+    // Eyes hardly see colour by moonlight.
+    saturation: 0.62,
   },
 };
 
-/**
- * Determine initial mood:
- * - If stored preference exists, use it.
- * - Else derive from local time:
- *   - 05:00 - 09:59 -> dawn
- *   - 10:00 - 18:59 -> golden
- *   - 19:00 - 04:59 -> night
- */
-export function getDefaultMood(date = new Date(), storedMood?: MoodName | null): MoodName {
-  if (storedMood && (storedMood === 'dawn' || storedMood === 'golden' || storedMood === 'night')) {
-    return storedMood;
+export interface SkyUniforms {
+  [name: string]: IUniform;
+  uSkyTint: IUniform<Vector3>;
+  uGlowTint: IUniform<Vector3>;
+  uNight: IUniform<number>;
+  uRain: IUniform<number>;
+  uRainbow: IUniform<number>;
+}
+
+const RAINBOW_SECONDS = 75;
+
+/** Time of day and weather, written into the uniforms every material shares. */
+export class Atmosphere {
+  mood: MoodName = 'golden';
+  raining = false;
+  readonly sky: SkyUniforms = {
+    uSkyTint: { value: new Vector3() },
+    uGlowTint: { value: new Vector3() },
+    uNight: { value: 0 },
+    uRain: { value: 0 },
+    uRainbow: { value: 0 },
+  };
+  readonly shafts = new Vector3();
+  exposure = 1;
+  saturation = 1;
+  private bow = 0;
+
+  constructor(private readonly shared: WorldUniforms) {
+    this.apply();
   }
 
-  const hours = date.getHours();
-  if (hours >= 5 && hours < 10) {
-    return 'dawn';
+  /** How hard it rains right now, 0..1. */
+  get rain(): number {
+    return this.sky.uRain.value;
   }
-  if (hours >= 10 && hours < 19) {
-    return 'golden';
+  get rainbow(): number {
+    return this.sky.uRainbow.value;
   }
-  return 'night';
+
+  setMood(mood: MoodName): void {
+    this.mood = mood;
+    this.apply();
+  }
+
+  toggleRain(): void {
+    if (this.raining) this.bow = RAINBOW_SECONDS;
+    this.raining = !this.raining;
+  }
+
+  update(dt: number): void {
+    const { uRain, uRainbow } = this.sky;
+    const { uWet } = this.shared;
+    uRain.value = approach(uRain.value, this.raining ? 1 : 0, dt / 5);
+    uWet.value = approach(uWet.value, uRain.value > 0.4 ? 1 : 0, dt / (this.raining ? 9 : 60));
+    this.bow = this.raining ? 0 : Math.max(0, this.bow - dt);
+    const seen =
+      this.mood !== 'night' && this.bow > 0 && uRain.value < 0.5 ? clamp(this.bow / 12, 0, 1) : 0;
+    uRainbow.value += (seen - uRainbow.value) * damp(0.5, dt);
+    this.apply();
+  }
+
+  private apply(): void {
+    const m = LOOKS[this.mood];
+    const { shared, sky } = this;
+    const rain = sky.uRain.value;
+    const grey = (c: Rgb, k: number, out: { x: number; y: number; z: number }): void => {
+      const flat = (c[0] + c[1] + c[2]) / 3;
+      out.x = lerp(c[0], flat * 0.94, rain * 0.7) * k;
+      out.y = lerp(c[1], flat, rain * 0.7) * k;
+      out.z = lerp(c[2], flat * 1.06, rain * 0.7) * k;
+    };
+    shared.uSun.value.set(...m.sun);
+    grey(m.sunLight, 1 - 0.86 * rain, shared.uSunLight.value);
+    grey(m.skyLight, 1 + 0.35 * rain, shared.uSkyLight.value);
+    grey(m.hazeFar, 1 + 0.9 * rain, shared.uHazeFar.value);
+    grey(m.hazeSun, 1 - 0.4 * rain, shared.uHazeSun.value);
+    shared.uHazeFar.value.w = m.haze[0] + 0.0045 * rain;
+    shared.uHazeSun.value.w = m.haze[1] + 0.003 * rain;
+    sky.uSkyTint.value.set(...m.skyTint);
+    sky.uGlowTint.value.set(...m.glow).multiplyScalar(1 - rain);
+    sky.uNight.value = this.mood === 'night' ? 1 : 0;
+    this.shafts.set(...m.shafts).multiplyScalar(1 - rain);
+    this.exposure = m.exposure;
+    this.saturation = m.saturation;
+  }
 }
+
+const approach = (from: number, to: number, by: number): number =>
+  from < to ? Math.min(to, from + by) : Math.max(to, from - by);

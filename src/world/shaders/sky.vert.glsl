@@ -1,6 +1,5 @@
-varying vec3 vWorldDir;
-
+out vec3 vRay;
 void main() {
-  vWorldDir = normalize(position);
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vRay = position;
+  gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0)).xyww;
 }

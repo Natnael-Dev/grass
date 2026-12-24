@@ -1,124 +1,68 @@
-precision highp float;
-
-uniform vec3 uSkyTop;
-uniform vec3 uSkyMid;
-uniform vec3 uSkyHorizon;
-uniform vec3 uDiscColor;
-uniform vec3 uSunDir;
-uniform float uDiscSize;
-uniform float uHalo;
-uniform vec3 uCloudColor;
-uniform float uCloudCover;
-uniform float uStarsAmount;
-uniform vec3 uFogColor;
+uniform sampler2D uClouds;
+uniform vec3 uSun;
 uniform float uTime;
-
-varying vec3 vWorldDir;
-
-// Procedural hash and noise for clouds and stars
-float hash(vec2 p) {
-  p = fract(p * vec2(123.34, 456.21));
-  p += dot(p, p + 45.32);
-  return fract(p.x * p.y);
-}
-
-float noise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  float a = hash(i);
-  float b = hash(i + vec2(1.0, 0.0));
-  float c = hash(i + vec2(0.0, 1.0));
-  float d = hash(i + vec2(1.0, 1.0));
-  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-}
-
-float fbm(vec2 p) {
-  float v = 0.0;
-  v += 0.5000 * noise(p);
-  p *= 2.02;
-  v += 0.2500 * noise(p);
-  p *= 2.03;
-  v += 0.1250 * noise(p);
-  return v;
-}
-
-// Procedural twinkling stars on celestial dome
-float starField(vec3 dir, float time) {
-  vec3 p = dir * 160.0;
-  vec3 i = floor(p);
-  vec3 f = fract(p) - 0.5;
-
-  float h = hash(i.xy + i.z * 37.19);
-  // High threshold for sparse, crisp stars
-  if (h > 0.955) {
-    float size = (h - 0.955) / 0.045;
-    float dist = length(f);
-    float twinkle = sin(time * 2.2 + h * 6.283) * 0.35 + 0.65;
-    return smoothstep(0.3 * size, 0.02, dist) * twinkle;
-  }
-  return 0.0;
-}
+uniform vec3 uSkyTint;
+uniform vec3 uGlowTint;
+uniform float uNight;
+uniform float uRain;
+uniform float uRainbow;
+in vec3 vRay;
+out vec4 outColor;
 
 void main() {
-  vec3 dir = normalize(vWorldDir);
-  float h = clamp(dir.y, 0.0, 1.0);
+  vec3 ray = normalize(vRay);
+  float up = max(ray.y, 0.0);
+  float toward = dot(ray, uSun);
+  float side = toward * 0.5 + 0.5;
 
-  // 1. Vertical 3-stop sky gradient
-  vec3 skyColor;
-  if (h < 0.25) {
-    float t = h / 0.25;
-    skyColor = mix(uSkyHorizon, uSkyMid, smoothstep(0.0, 1.0, t));
-  } else {
-    float t = (h - 0.25) / 0.75;
-    skyColor = mix(uSkyMid, uSkyTop, smoothstep(0.0, 1.0, t));
+  vec3 zenith = vec3(0.032, 0.064, 0.145);
+  vec3 middle = vec3(0.082, 0.133, 0.225);
+  vec3 low = vec3(0.24, 0.30, 0.37);
+  vec3 sky = mix(low, middle, smoothstep(0.0, 0.2, up));
+  sky = mix(sky, zenith, smoothstep(0.12, 0.75, up));
+  // Toward the sun the blue washes out into a pale, faintly peach glare.
+  float veil = pow(side, 5.0);
+  vec3 warm = mix(vec3(1.05, 0.90, 0.66), vec3(0.42, 0.43, 0.49), smoothstep(0.0, 0.42, up));
+  sky = mix(sky, warm, veil * 0.85);
+
+  float azimuth = atan(ray.z, ray.x) / 6.2831853 + uTime * 0.000025;
+  float v = pow(min(asin(up) / 1.3962634, 1.0), 0.6);
+  // Gradients from the unwrapped ray avoid a seam where atan jumps.
+  vec2 gx = vec2(length(dFdx(ray.xz)) / 6.2831853, dFdx(v) * 0.5);
+  vec2 gy = vec2(length(dFdy(ray.xz)) / 6.2831853, dFdy(v) * 0.5);
+  v = clamp(v, 0.002, 0.996);
+  float lit = textureGrad(uClouds, vec2(azimuth, 0.5 + v * 0.5), gx, gy).r;
+  float cover = textureGrad(uClouds, vec2(azimuth, v * 0.5), gx, gy).r;
+  lit = lit / max(cover, 0.25);
+  vec3 bright = mix(vec3(0.84, 0.80, 0.74), vec3(1.25, 1.08, 0.86), veil);
+  vec3 shade = mix(vec3(0.17, 0.20, 0.26), vec3(0.42, 0.40, 0.41), veil);
+  vec3 cloud = mix(shade, bright, clamp(lit * 1.12, 0.0, 1.0));
+  cloud = mix(cloud, mix(low, warm, veil), 0.35 * smoothstep(0.12, 0.0, up));
+  sky = mix(sky, cloud, clamp(cover * 1.08, 0.0, 1.0) * mix(1.0, 0.45, veil));
+
+  // Rain closes the sky into one soft grey ceiling.
+  vec3 overcast = mix(vec3(0.34, 0.37, 0.40), vec3(0.15, 0.17, 0.20), smoothstep(0.0, 0.7, up)) * (0.75 + 0.5 * lit * cover);
+  sky = mix(sky, overcast, uRain * 0.88);
+  sky *= uSkyTint;
+
+  if (uNight > 0.0) {
+    vec3 cell = ray * 150.0;
+    vec3 id = floor(cell);
+    float pick = fract(sin(dot(id, vec3(12.99, 78.23, 37.72))) * 43758.5453);
+    float star = smoothstep(0.32, 0.0, length(fract(cell) - 0.5)) * step(0.982, pick);
+    star *= 0.7 + 0.3 * sin(uTime * 2.0 + pick * 900.0);
+    sky += vec3(0.75, 0.85, 1.0) * star * fract(pick * 571.0) * 0.9 * uNight * smoothstep(0.02, 0.25, up) * (1.0 - cover) * (1.0 - uRain);
   }
+  // A primary bow sits 42 degrees around the point opposite the sun, a faint second one at 51.
+  float bow = degrees(acos(clamp(-toward, -1.0, 1.0)));
+  vec3 hue = clamp(abs(fract((42.6 - bow) / 2.9 * 0.78 + vec3(0.0, 0.667, 0.333)) * 6.0 - 3.0) - 1.0, 0.0, 1.0);
+  float band = smoothstep(39.4, 40.4, bow) * smoothstep(42.9, 42.0, bow);
+  float outer = smoothstep(50.0, 51.0, bow) * smoothstep(53.5, 52.0, bow) * 0.22;
+  sky += (hue * band * 0.15 + hue.bgr * outer * 0.15 + vec3(0.03) * smoothstep(42.0, 30.0, bow)) * uRainbow * smoothstep(0.0, 0.05, up);
 
-  // 2. Celestial disc (sun or moon) & soft atmospheric halo
-  float sunDot = max(0.0, dot(dir, normalize(uSunDir)));
-  float discThreshold = 1.0 - (uDiscSize * uDiscSize * 0.1);
-  float celestialDisc = smoothstep(discThreshold - 0.002, discThreshold, sunDot);
-
-  // Night moon mottling: soft crater-less surface texture via noise (no bitmaps)
-  if (uStarsAmount > 0.01 && celestialDisc > 0.0) {
-    float mottle = noise(dir.xy * 60.0 + dir.z * 30.0) * 0.22 + noise(dir.xy * 120.0) * 0.12;
-    float moonTexture = clamp(1.0 - mottle * uStarsAmount, 0.65, 1.0);
-    celestialDisc *= moonTexture;
-  }
-
-  // Soft atmospheric halo
-  float halo = pow(sunDot, 18.0) * uHalo;
-  vec3 discGlow = uDiscColor * (celestialDisc * 2.0 + halo);
-
-  vec3 finalColor = skyColor + discGlow;
-
-  // 3. Twinkling night stars (masked by horizon)
-  if (uStarsAmount > 0.01 && dir.y > 0.06) {
-    float starMask = smoothstep(0.06, 0.28, dir.y);
-    float stars = starField(dir, uTime) * uStarsAmount * starMask;
-    finalColor += vec3(0.95, 0.96, 1.0) * stars;
-  }
-
-  // 4. Painterly drifting clouds in the upper dome
-  if (dir.y > 0.03 && uCloudCover > 0.01) {
-    vec2 cloudUV = dir.xz / (dir.y + 0.15);
-    vec2 cloudPos = cloudUV * 0.75 + vec2(uTime * 0.015, uTime * 0.005);
-    float cloudNoise = fbm(cloudPos);
-
-    float cloudMask = smoothstep(1.0 - uCloudCover, 1.0 - uCloudCover + 0.25, cloudNoise);
-    cloudMask *= smoothstep(0.03, 0.2, dir.y); // Fade out near horizon
-
-    vec3 cloudLit = mix(uCloudColor * 0.85, uDiscColor, halo * 0.5);
-    finalColor = mix(finalColor, cloudLit, cloudMask * 0.75);
-  }
-
-  // 5. Horizon fog blending
-  if (dir.y < 0.08) {
-    float horizonFog = smoothstep(0.08, 0.0, dir.y);
-    finalColor = mix(finalColor, uSkyHorizon, horizonFog * 0.6);
-  }
-
-  gl_FragColor = vec4(finalColor, 1.0);
-
-  #include <colorspace_fragment>
+  float disc = smoothstep(0.99955, 0.9998, toward);
+  sky += vec3(1.5, 1.18, 0.72) * uGlowTint * (pow(max(toward, 0.0), 48.0) * 1.1 + pow(max(toward, 0.0), 700.0) * 5.0);
+  sky += vec3(1.0, 0.86, 0.6) * uGlowTint * disc * 40.0;
+  // Alpha 0 marks open sky for the light-shaft pass.
+  outColor = vec4(sky, 0.0);
 }

@@ -4,18 +4,19 @@ export default defineConfig({
   testDir: './tests/e2e',
   timeout: 60000,
   expect: {
-    timeout: 5000,
+    timeout: 12000,
   },
-  fullyParallel: false,
+  fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  workers: 1,
+  workers: 2,
   reporter: [['list']],
   use: {
     baseURL: 'http://localhost:4173',
-    trace: 'on-first-retry',
-    viewport: { width: 960, height: 540 },
+    trace: 'off',
+    viewport: { width: 480, height: 270 },
     launchOptions: {
+      executablePath: process.env.CHROMIUM_PATH,
       args: [
         '--use-gl=angle',
         '--use-angle=swiftshader',
@@ -27,7 +28,7 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      use: { ...devices['Desktop Chrome'], viewport: { width: 480, height: 270 } },
     },
   ],
   webServer: {

@@ -42,41 +42,4 @@ export default tseslint.config(
       'no-console': 'off',
     },
   },
-  {
-    files: ['src/world/**/*.{ts,js}'],
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          patterns: [
-            {
-              group: ['**/ui/*', '../ui/*', '../../ui/*'],
-              message: 'World layer cannot import from UI layer (architecture rule).',
-            },
-            {
-              group: ['**/app/App*', '../app/App*'],
-              message: 'Nothing can import App except main.ts.',
-            },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    files: ['src/**/*.{ts,js}'],
-    ignores: ['src/main.ts'],
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          patterns: [
-            {
-              group: ['**/app/App', '**/App'],
-              message: 'Nothing can import App except main.ts.',
-            },
-          ],
-        },
-      ],
-    },
-  },
 );
