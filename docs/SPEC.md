@@ -37,21 +37,21 @@ everything under "Our decisions" fills a gap it leaves open.
 
 ## Targets
 
-| Target                                    | Budget                           |
-| ----------------------------------------- | -------------------------------- |
-| Download (gzip, all assets)               | ≤ 500 KB, largest JS ≤ 300 KB    |
-| Draw calls per frame                      | ≤ 40                             |
-| Triangles per frame, high tier            | ≤ 1.5 M                          |
-| Main-thread work per frame                | ≤ 2 ms median                    |
-| Per-frame allocation in our code          | none in the grass/player hot path |
-| 60 fps on a mid-range laptop GPU          | held by adaptive quality         |
+| Target                           | Budget                            |
+| -------------------------------- | --------------------------------- |
+| Download (gzip, all assets)      | ≤ 500 KB, largest JS ≤ 300 KB     |
+| Draw calls per frame             | ≤ 40                              |
+| Triangles per frame, high tier   | ≤ 1.5 M                           |
+| Main-thread work per frame       | ≤ 2 ms median                     |
+| Per-frame allocation in our code | none in the grass/player hot path |
+| 60 fps on a mid-range laptop GPU | held by adaptive quality          |
 
 ## Risks and answers
 
-| Risk                                   | Answer                                                                           |
-| -------------------------------------- | -------------------------------------------------------------------------------- |
-| Grass cost                             | Three distance bands of instanced tiles, per-blade thinning, per-vertex lighting |
-| Long low-sun shadows are expensive     | Sun and world are static, so shadows are baked once at load                      |
+| Risk                                    | Answer                                                                           |
+| --------------------------------------- | -------------------------------------------------------------------------------- |
+| Grass cost                              | Three distance bands of instanced tiles, per-blade thinning, per-vertex lighting |
+| Long low-sun shadows are expensive      | Sun and world are static, so shadows are baked once at load                      |
 | Procedural clouds look fake or cost GPU | Ray-marched offline by `scripts/bake-clouds.mjs`, shipped as one small image     |
-| Leaf cards shimmer                     | Mip-corrected alpha plus alpha-to-coverage MSAA                                  |
-| Weak devices                           | Tiers plus an adaptive controller for resolution and blade count                 |
+| Leaf cards shimmer                      | Mip-corrected alpha plus alpha-to-coverage MSAA                                  |
+| Weak devices                            | Tiers plus an adaptive controller for resolution and blade count                 |

@@ -45,7 +45,9 @@ export class Post {
     private readonly renderer: WebGLRenderer,
     samples: number,
   ) {
-    const type = renderer.extensions.has('EXT_color_buffer_float') ? HalfFloatType : UnsignedByteType;
+    const type = renderer.extensions.has('EXT_color_buffer_float')
+      ? HalfFloatType
+      : UnsignedByteType;
     this.scene = new WebGLRenderTarget(1, 1, { type, samples });
     const small = (): WebGLRenderTarget =>
       new WebGLRenderTarget(1, 1, {

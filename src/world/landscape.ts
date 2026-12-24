@@ -22,7 +22,9 @@ export const SUN: readonly [number, number, number] = [
 export function heightAt(x: number, z: number): number {
   const r = Math.hypot(x, z);
   const knolls =
-    noise2(x / 58, z / 58, 1) * 11 + noise2(x / 24, z / 24, 2) * 2.1 + noise2(x / 9, z / 9, 5) * 0.3;
+    noise2(x / 58, z / 58, 1) * 11 +
+    noise2(x / 24, z / 24, 2) * 2.1 +
+    noise2(x / 9, z / 9, 5) * 0.3;
   const ring = smoothstep(105, 235, r);
   const mounds = 15 + noise2(x / 74, z / 74, 3) * 17 + Math.abs(noise2(x / 33, z / 33, 4)) * 9;
   return knolls * lerp(1, 0.5, ring) + ring * mounds;
@@ -129,7 +131,7 @@ export function buildField(size: number): Field {
       const z = world(j);
       const ragged = noise2(x / 1.7, z / 1.7, 8) * 0.5;
       const path = 1 - smoothstep(0.45, 1.15, pathDist[k]! + ragged);
-      const patch = smoothstep(0.34, 0.46, noise2(x / 5.5, z / 5.5, 9)) * 0.75;
+      const patch = smoothstep(0.42, 0.52, noise2(x / 5.5, z / 5.5, 9)) * 0.7;
       data[k * 4 + 1] = nx / len;
       data[k * 4 + 2] = nz / len;
       data[k * 4 + 3] = Math.max(path, patch);

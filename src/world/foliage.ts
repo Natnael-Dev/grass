@@ -120,4 +120,3 @@ export function createForestTexture(): Texture {
   }
   return finish(ctx, [90, 90, 90]);
 }
-

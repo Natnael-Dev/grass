@@ -13,11 +13,10 @@ float shadowSoft(vec3 p) {
 }
 
 float earthHeight(vec2 xz) {
-  vec2 warped = xz + (texture(uNoise, xz * 0.19).rg - 0.5) * 0.24;
-  float clods = texture(uNoise, warped * vec2(0.3, 0.41)).b;
-  float pebbles = texture(uNoise, warped * 0.71 + 0.3).b;
-  float dust = texture(uNoise, xz * 0.27).g;
-  return smoothstep(0.0, 0.55, clods) * 0.4 + pebbles * 0.25 + dust * 0.75;
+  float lumps = texture(uNoise, xz * 0.23).g;
+  float grit = texture(uNoise, xz * 0.9 + 0.3).g;
+  float cracks = smoothstep(0.0, 0.32, texture(uNoise, xz * 0.31 + (lumps - 0.5) * 0.05).b);
+  return lumps * 0.62 + grit * 0.3 + cracks * 0.16;
 }
 
 void main() {
@@ -27,7 +26,7 @@ void main() {
   vec3 n = normalize(vNormal);
   float inField = step(max(abs(xz.x), abs(xz.y)), FIELD_HALF - 1.0);
   float bare = fieldAt(xz).w * inField;
-  bare = smoothstep(0.25, 0.75, bare + (texture(uNoise, xz * 0.35).g - 0.5) * 0.7 * step(0.02, bare));
+  bare = smoothstep(0.25, 0.75, bare * 1.45 + (texture(uNoise, xz * 0.35).g - 0.5) * 0.7 * step(0.02, bare));
 
   float lit = shadowSoft(vWorld + uSun * 0.12 + vec3(0.0, 0.05, 0.0)) * slopeLight(n);
   float through = pow(max(dot(view, uSun), 0.0), 3.0);
@@ -39,7 +38,7 @@ void main() {
   float tip = mix(0.12, 0.62, far) * mix(0.55, 1.4, grain);
   vec3 grass = grassAlbedo(clamp(meadow.x * 0.75 + (grain - 0.45) * 0.55, 0.0, 1.0), tip);
   vec3 grassLight = SUN_LIGHT * lit * mix(0.12, 1.0, far) * (0.26 + 0.5 * through * vec3(1.0, 0.92, 0.6));
-  grassLight += SKY_LIGHT * mix(0.4, 0.95, far);
+  grassLight += SKY_LIGHT * mix(0.85, 1.0, far);
   vec3 color = grass * grassLight;
 
   if (bare > 0.01) {
@@ -47,8 +46,8 @@ void main() {
     float h = earthHeight(xz);
     vec2 slope = vec2(earthHeight(xz + vec2(e, 0.0)) - h, earthHeight(xz + vec2(0.0, e)) - h) / e;
     float detail = 1.0 - smoothstep(12.0, 50.0, dist);
-    vec3 en = normalize(n - vec3(slope.x, 0.0, slope.y) * 0.075 * detail);
-    vec3 earth = mix(vec3(0.075, 0.046, 0.026), vec3(0.24, 0.155, 0.092), h * 0.85);
+    vec3 en = normalize(n - vec3(slope.x, 0.0, slope.y) * 0.09 * detail);
+    vec3 earth = mix(vec3(0.050, 0.036, 0.024), vec3(0.165, 0.120, 0.082), smoothstep(0.3, 0.85, h));
     float sunOn = max(dot(en, uSun), 0.0);
     vec3 earthColor = earth * (SUN_LIGHT * lit * sunOn * 0.75 + SKY_LIGHT * (0.45 + 0.4 * h));
     color = mix(color, earthColor, bare);

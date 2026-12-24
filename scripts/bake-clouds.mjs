@@ -71,8 +71,7 @@ function bakeInPage({ W, H, quality }) {
     for (let k = -1; k < 2; k++)
       for (let j = -1; j < 2; j++)
         for (let i = -1; i < 2; i++) {
-          const o =
-            (((iz + k + c) % c) * c * c + ((iy + j + c) % c) * c + ((ix + i + c) % c)) * 3;
+          const o = (((iz + k + c) % c) * c * c + ((iy + j + c) % c) * c + ((ix + i + c) % c)) * 3;
           const dx = ix + i + p[o] - x * c;
           const dy = iy + j + p[o + 1] - y * c;
           const dz = iz + k + p[o + 2] - z * c;

@@ -60,7 +60,12 @@ class Builder {
   }
 }
 
-function tube(out: Builder, points: readonly Vector3[], radii: readonly number[], sides: number): void {
+function tube(
+  out: Builder,
+  points: readonly Vector3[],
+  radii: readonly number[],
+  sides: number,
+): void {
   const start = out.count;
   const dir = new Vector3();
   const side = new Vector3();
@@ -69,7 +74,9 @@ function tube(out: Builder, points: readonly Vector3[], radii: readonly number[]
   const n = new Vector3();
   let along = 0;
   points.forEach((c, i) => {
-    dir.subVectors(points[Math.min(points.length - 1, i + 1)]!, points[Math.max(0, i - 1)]!).normalize();
+    dir
+      .subVectors(points[Math.min(points.length - 1, i + 1)]!, points[Math.max(0, i - 1)]!)
+      .normalize();
     side.set(0.31, 0.02, 0.95).cross(dir).normalize();
     front.crossVectors(dir, side);
     if (i) along += c.distanceTo(points[i - 1]!);
@@ -96,7 +103,11 @@ export function growTree(seed: number): { wood: BufferGeometry; leaves: BufferGe
   const leaves = new Builder();
   const bow = (rnd() - 0.5) * 0.9;
   const spine = (f: number): Vector3 =>
-    new Vector3(Math.sin(f * 2.4) * bow, f * HEIGHT, Math.sin(f * 3.1 + 1) * bow * 0.5 - bow * 0.42);
+    new Vector3(
+      Math.sin(f * 2.4) * bow,
+      f * HEIGHT,
+      Math.sin(f * 3.1 + 1) * bow * 0.5 - bow * 0.42,
+    );
   const trunk: Vector3[] = [];
   const radii: number[] = [];
   for (let i = 0; i <= 13; i++) {
@@ -121,7 +132,10 @@ export function growTree(seed: number): { wood: BufferGeometry; leaves: BufferGe
     for (let i = 0; i < 4; i++) {
       const u = i & 1;
       const v = i >> 1;
-      corner.copy(at).addScaledVector(right, (u - 0.5) * size).addScaledVector(dir, v * size);
+      corner
+        .copy(at)
+        .addScaledVector(right, (u - 0.5) * size)
+        .addScaledVector(dir, v * size);
       normal.set(corner.x, (corner.y - HEIGHT * 0.52) * 0.75, corner.z).normalize();
       normal.addScaledVector(UP, 0.25).normalize();
       leaves.vertex(corner, normal, u, v, phase, axis * (0.5 + v * 0.5));
@@ -134,7 +148,9 @@ export function growTree(seed: number): { wood: BufferGeometry; leaves: BufferGe
     const f = lerp(0.27, 0.97, (b + rnd() * 0.6) / branches);
     const crown = (f - 0.27) / 0.7;
     const angle = b * 2.39996 + (rnd() - 0.5) * 0.7;
-    const reach = (Math.sin(Math.pow(crown, 0.72) * Math.PI * 0.86 + 0.42) * 3.3 + 0.35) * (0.72 + rnd() * 0.45);
+    const reach =
+      (Math.sin(Math.pow(crown, 0.72) * Math.PI * 0.86 + 0.42) * 3.3 + 0.35) *
+      (0.72 + rnd() * 0.45);
     const lift = lerp(0.12, 0.95, crown) + (rnd() - 0.5) * 0.3;
     const from = spine(f);
     const limb: Vector3[] = [];
@@ -170,7 +186,8 @@ export function growTree(seed: number): { wood: BufferGeometry; leaves: BufferGe
 
 export class Trees {
   readonly group = new Group();
-  private readonly casts: { mesh: InstancedMesh; shown: ShaderMaterial; depth: ShaderMaterial }[] = [];
+  private readonly casts: { mesh: InstancedMesh; shown: ShaderMaterial; depth: ShaderMaterial }[] =
+    [];
 
   constructor(shared: WorldUniforms, spots: readonly TreeSpot[], multisampled: boolean) {
     const uniforms = { uLeaf: { value: createLeafTexture() } };
@@ -185,7 +202,10 @@ export class Trees {
       alphaToCoverage: multisampled,
       defines: { LEAF: 1, COVERAGE: multisampled ? 1 : 0 },
     });
-    const leafDepth = worldMaterial(shared, { ...leafOptions, defines: { LEAF: 1, DEPTH_PASS: 1 } });
+    const leafDepth = worldMaterial(shared, {
+      ...leafOptions,
+      defines: { LEAF: 1, DEPTH_PASS: 1 },
+    });
     const bark = worldMaterial(shared, { vertexShader, fragmentShader: barkFragment });
     const barkDepth = worldMaterial(shared, {
       vertexShader,
@@ -197,7 +217,11 @@ export class Trees {
     for (let variant = 0; variant < TREE_VARIANTS; variant++) {
       const own = spots.filter((s) => s.variant === variant);
       const { wood, leaves } = growTree(40 + variant);
-      const add = (geometry: BufferGeometry, shown: ShaderMaterial, depth: ShaderMaterial): void => {
+      const add = (
+        geometry: BufferGeometry,
+        shown: ShaderMaterial,
+        depth: ShaderMaterial,
+      ): void => {
         const mesh = new InstancedMesh(geometry, shown, own.length);
         own.forEach((s, i) => {
           turn.setFromAxisAngle(UP, s.turn);

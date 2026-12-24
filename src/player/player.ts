@@ -14,7 +14,7 @@ const WALK = 2.3;
 const RUN = 4.9;
 const CREEP = 1.15;
 const STANDING_EYE = 1.62;
-const CROUCHED_EYE = 0.52;
+const CROUCHED_EYE = 0.36;
 const MAX_PITCH = 1.35;
 const STRIDE = 0.78;
 

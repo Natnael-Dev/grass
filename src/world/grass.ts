@@ -29,7 +29,7 @@ interface BandSpec extends Band {
 }
 
 const BANDS: readonly BandSpec[] = [
-  { tile: 4, near: 0, far: 13, blades: 210, segments: 5, width: 0.0085, capacity: 80 },
+  { tile: 4, near: 0, far: 13, blades: 210, segments: 4, width: 0.0085, capacity: 80 },
   { tile: 8, near: 13, far: 42, blades: 62, segments: 2, width: 0.017, capacity: 140 },
   { tile: 24, near: 42, far: 125, blades: 9, segments: 1, width: 0.05, capacity: 120 },
 ];

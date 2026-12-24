@@ -15,7 +15,7 @@ void main() {
   float shafts = texture(uShafts, vUv).r * uShaftPower;
   color += vec3(1.55, 1.12, 0.62) * shafts;
   vec2 c = (vUv - 0.5) * vec2(min(uAspect, 1.6) / 1.6, 1.0);
-  color *= 1.0 - 0.75 * smoothstep(0.12, 0.95, dot(c, c) * 2.0);
+  color *= 1.0 - 0.5 * smoothstep(0.12, 0.95, dot(c, c) * 2.0);
   color = aces(color * 1.08);
   color = pow(color, vec3(1.0 / 2.2));
   color = mix(vec3(dot(color, vec3(0.3, 0.59, 0.11))), color, 1.08);

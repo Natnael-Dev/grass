@@ -17,7 +17,7 @@ void main() {
   sky = mix(sky, zenith, smoothstep(0.12, 0.75, up));
   // Toward the sun the blue washes out into a pale, faintly peach glare.
   float veil = pow(side, 5.0);
-  vec3 warm = mix(vec3(1.2, 0.98, 0.66), vec3(0.46, 0.45, 0.50), smoothstep(0.0, 0.42, up));
+  vec3 warm = mix(vec3(1.05, 0.90, 0.66), vec3(0.42, 0.43, 0.49), smoothstep(0.0, 0.42, up));
   sky = mix(sky, warm, veil * 0.85);
 
   float azimuth = atan(ray.z, ray.x) / 6.2831853 + uTime * 0.000025;

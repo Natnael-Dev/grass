@@ -1,6 +1,11 @@
 :root {
   color-scheme: dark;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
   background: #0b0f07;
   color: #f3f1e6;
 }
@@ -106,7 +111,9 @@ body {
   text-wrap: balance;
   font-size: 15px;
   line-height: 1.4;
-  text-shadow: 0 1px 8px rgb(0 0 0 / 0.9), 0 0 2px rgb(0 0 0 / 0.8);
+  text-shadow:
+    0 1px 8px rgb(0 0 0 / 0.9),
+    0 0 2px rgb(0 0 0 / 0.8);
   opacity: 0;
   pointer-events: none;
   transition: opacity 1.2s;
@@ -159,6 +166,7 @@ body {
 }
 
 #cover.gone {
+  pointer-events: none; /* it takes a moment to fade; input should work at once */
   opacity: 0;
   visibility: hidden;
 }
