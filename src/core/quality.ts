@@ -1,0 +1,92 @@
+export type TierName = 'low' | 'medium' | 'high';
+
+export interface Tier {
+  name: TierName;
+  /** Share of each grass tile that is drawn; blades widen to compensate. */
+  density: number;
+  /** Multiplies the distance of every grass band. */
+  reach: number;
+  maxPixelRatio: number;
+  samples: number;
+  shadowSize: number;
+}
+
+export const TIERS: Record<TierName, Tier> = {
+  low: { name: 'low', density: 0.4, reach: 0.7, maxPixelRatio: 1, samples: 0, shadowSize: 2048 },
+  medium: {
+    name: 'medium',
+    density: 0.65,
+    reach: 0.85,
+    maxPixelRatio: 1.25,
+    samples: 2,
+    shadowSize: 4096,
+  },
+  high: { name: 'high', density: 1, reach: 1, maxPixelRatio: 1.5, samples: 4, shadowSize: 4096 },
+};
+
+export function pickTier(coarsePointer: boolean, cores: number, memoryGb: number): TierName {
+  if (cores <= 4 && memoryGb <= 2) return 'low';
+  return coarsePointer || cores <= 4 ? 'medium' : 'high';
+}
+
+export interface Load {
+  /** Multiplies the pixel ratio. */
+  resolution: number;
+  /** Multiplies the tier's grass density. */
+  density: number;
+}
+
+const STEPS: readonly Load[] = [
+  { resolution: 1, density: 1 },
+  { resolution: 0.85, density: 0.9 },
+  { resolution: 0.72, density: 0.75 },
+  { resolution: 0.6, density: 0.6 },
+  { resolution: 0.5, density: 0.42 },
+];
+
+const WINDOW_S = 1.5;
+const SLOW_MS = 1000 / 50;
+const FAST_MS = 1000 / 58;
+
+/**
+ * Steps rendering cost down when frames are slow and back up when they have been fast for a while.
+ * Every step up that has to be undone doubles the wait before the next try, so it cannot oscillate.
+ */
+export class AdaptiveLoad {
+  private step = 0;
+  private elapsed = 0;
+  private frames = 0;
+  private calm = 0;
+  private patience = 4;
+  private raised = false;
+
+  get load(): Load {
+    return STEPS[this.step]!;
+  }
+
+  /** Feed one frame's duration in seconds. Returns true when `load` changed. */
+  sample(dt: number): boolean {
+    if (dt > 0.25) return false; // tab switch or stall, not rendering cost
+    this.elapsed += dt;
+    this.frames++;
+    if (this.elapsed < WINDOW_S) return false;
+    const ms = (this.elapsed * 1000) / this.frames;
+    this.elapsed = 0;
+    this.frames = 0;
+    if (ms > SLOW_MS && this.step < STEPS.length - 1) {
+      if (this.raised) this.patience = Math.min(64, this.patience * 2);
+      this.raised = false;
+      this.step++;
+      this.calm = 0;
+      return true;
+    }
+    this.calm = ms < FAST_MS ? this.calm + 1 : 0;
+    if (this.calm >= this.patience && this.step > 0) {
+      this.step--;
+      this.calm = 0;
+      this.raised = true;
+      return true;
+    }
+    return false;
+  }
+}
