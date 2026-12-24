@@ -143,7 +143,7 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
   const kite = new Kite(shared);
   const bouquet = new Bouquet(shared);
   const audio = new Soundscape(remember.muted);
-  const journal = new Journal((entry) => panels.say(`${entry.name}, added to your journal`));
+  const journal = new Journal((entry) => panels.note(`${entry.name}, added to your journal`));
   const cueAt = (cue: Parameters<Soundscape['cue']>[0], x: number, z: number): void => {
     const [dx, dz] = [x - player.x, z - player.z];
     const d = Math.hypot(dx, dz) || 1;

@@ -1,6 +1,7 @@
 import type { Action } from '../player/input';
 import { ENTRIES, ENTRY_COUNT } from '../play/journal';
 import { byId } from './hud';
+import { Toast } from './toast';
 
 export interface PanelHandlers {
   act(action: Action): void;
@@ -13,13 +14,12 @@ export class Panels {
   private readonly menu = byId('menu');
   private readonly more = byId<HTMLButtonElement>('more');
   private readonly prompt = byId<HTMLButtonElement>('prompt');
-  private readonly toast = byId('toast');
+  private readonly toast = new Toast(byId('toast'));
   private readonly journal = byId('journal');
   private readonly camera = byId('camera');
   private readonly zoom = byId<HTMLInputElement>('zoom');
   private readonly blur = byId<HTMLInputElement>('blur');
   private readonly abort = new AbortController();
-  private timer = 0;
   private asked = '';
 
   constructor(on: PanelHandlers) {
@@ -58,10 +58,12 @@ export class Panels {
   }
 
   say(text: string): void {
-    this.toast.textContent = text;
-    this.toast.classList.add('shown');
-    clearTimeout(this.timer);
-    this.timer = window.setTimeout(() => this.toast.classList.remove('shown'), 3600);
+    this.toast.say(text);
+  }
+
+  /** A message that can wait: it never cuts another one short. */
+  note(text: string): void {
+    this.toast.note(text);
   }
 
   holding(flowers: number): void {
@@ -112,7 +114,7 @@ export class Panels {
   }
 
   dispose(): void {
-    clearTimeout(this.timer);
+    this.toast.dispose();
     this.abort.abort();
   }
 }
