@@ -202,7 +202,7 @@ test.describe('touch', () => {
     ]);
     await touch('touchEnd', []);
     await expect(page.locator('#stick')).not.toHaveClass('shown');
-    await expect.poll(async () => Math.abs((await state(page)).yaw - b.yaw)).toBeGreaterThan(0.2);
+    await expect.poll(async () => (await state(page)).yaw - b.yaw).toBeGreaterThan(0.2);
     // Sent together: awaiting each event would space the taps by whole software-rendered frames.
     await Promise.all([
       touch('touchStart', [[3, 280, 300]]),

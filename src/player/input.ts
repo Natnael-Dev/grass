@@ -148,8 +148,8 @@ export class Input {
       this.gaze.y = e.clientY;
       this.gaze.travel += Math.abs(dx) + Math.abs(dy);
       if (this.gaze.travel < 4) return;
-      // Dragging pulls the view, as on a map, so both signs flip against mouse look.
-      const speed = e.pointerType === 'mouse' ? MOUSE_SPEED * 1.6 : TOUCH_SPEED;
+      // A held mouse pulls the view, as on a map. A thumb steers it, as on a stick.
+      const speed = e.pointerType === 'mouse' ? MOUSE_SPEED * 1.6 : -TOUCH_SPEED;
       this.on.look(dx * speed, dy * speed);
       this.on.engage();
     }

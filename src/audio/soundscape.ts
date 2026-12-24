@@ -36,7 +36,8 @@ export class Soundscape {
   /** Must be called from a user gesture. Safe to call repeatedly. */
   unlock(): void {
     if (!this.ctx) this.build();
-    if (this.ctx?.state === 'suspended' && !document.hidden) void this.ctx.resume();
+    // Not only 'suspended': iOS reports 'interrupted' after a phone call.
+    if (this.ctx && this.ctx.state !== 'running' && !document.hidden) void this.ctx.resume();
   }
 
   setMuted(muted: boolean): void {
