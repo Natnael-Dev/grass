@@ -219,6 +219,10 @@ test.describe('touch', () => {
 });
 
 test('starts again at a lower quality when the graphics context stays lost', async ({ page }) => {
+  // The starting tier depends on the machine, so pin what it reports: eight cores means high.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 8 });
+  });
   await page.goto('/?debug&fixed');
   await page.waitForFunction(() => window.__grass, null, { timeout: 60_000 });
   const reloaded = page.waitForEvent('load', { timeout: 30_000 });
