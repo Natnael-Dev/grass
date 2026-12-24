@@ -2,6 +2,7 @@ import {
   PerspectiveCamera,
   Scene,
   Texture,
+  Vector3,
   WebGLRenderer,
   type Mesh,
   type Object3D,
@@ -10,24 +11,42 @@ import {
 import { Soundscape, type SoundState } from './audio/soundscape';
 import { clamp, damp, smoothstep } from './core/math';
 import { AdaptiveLoad, type Tier } from './core/quality';
-import { Input } from './player/input';
+import { Bouquet } from './play/bouquet';
+import { Journal } from './play/journal';
+import { Kite } from './play/kite';
+import { Input, type Action } from './player/input';
 import { Player } from './player/player';
 import { Stroll } from './player/stroll';
 import { Trail } from './player/trail';
 import type { Hud } from './ui/hud';
+import { Panels } from './ui/panels';
+import { Air } from './world/air';
+import { Flora, type Plant } from './world/flora';
 import { createForest } from './world/forest';
 import { Grass } from './world/grass';
 import { createGround } from './world/ground';
-import { bareAt, buildField, placeTrees } from './world/landscape';
+import { BENCH, SWING, bareAt, BRIDGE, buildField, heightAt, placeTrees } from './world/landscape';
 import { createWorldUniforms } from './world/material';
+import { Atmosphere, MOODS, type MoodName } from './world/moods';
+import { Places } from './world/places';
 import { Post } from './world/post';
 import { bakeShadows } from './world/shadows';
 import { createSky } from './world/sky';
+import { SPECIES } from './world/species';
+import { viewOf, type View } from './world/tiles';
 import { Trees } from './world/trees';
+import { Water } from './world/water';
+import { Wildlife, type Senses } from './world/wildlife';
 
 const MUTE_KEY = 'grass:muted';
 const FOV = 58;
 const LOOK_SMOOTHING = 26;
+const MOOD_LABELS: Record<MoodName, string> = {
+  golden: 'Late sun',
+  morning: 'Misty morning',
+  night: 'Moonlit night',
+};
+const REACH = 1.5;
 
 const remember = {
   get muted(): boolean {
@@ -72,12 +91,14 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
   const field = buildField(512);
   const spots = placeTrees();
   const shared = createWorldUniforms(field);
+  const sky = new Atmosphere(shared);
   await breathe();
 
   const scene = new Scene();
   scene.matrixAutoUpdate = false;
   const camera = new PerspectiveCamera(FOV, 1, 0.06, 700);
-  const player = new Player(spots);
+  const places = new Places(shared, field, spots);
+  const player = new Player(spots, places.obstacles);
   player.headBob = options.headBob;
   player.place(0.5, 32, 0.36, -0.03);
   const trail = new Trail();
@@ -86,18 +107,21 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
   const ground = createGround(shared);
   await breathe();
   const trees = new Trees(shared, spots, multisampled);
-  scene.add(ground, trees.group);
+  const mirrorGround = createGround(shared, true);
+  mirrorGround.visible = false;
+  scene.add(ground, mirrorGround, trees.group, places.group);
+  const solid = new Set<Object3D>([ground, trees.group, places.group]);
   await breathe();
 
   const noShadow = shared.uShadow.value;
   let shadowTarget: WebGLRenderTarget | null = null;
   const bake = (): void => {
     shadowTarget?.dispose();
-    const hidden = scene.children.filter((c) => c !== ground && c !== trees.group && c.visible);
+    const hidden = scene.children.filter((c) => c.visible && !solid.has(c));
     hidden.forEach((c) => (c.visible = false));
     shared.uShadow.value = noShadow;
     trees.setDepthPass(true);
-    const baked = bakeShadows(renderer, scene, tier.shadowSize);
+    const baked = bakeShadows(renderer, scene, tier.shadowSize, shared.uSun.value);
     trees.setDepthPass(false);
     hidden.forEach((c) => (c.visible = true));
     shadowTarget = baked.target;
@@ -108,22 +132,63 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
   await breathe();
 
   const grass = new Grass(shared, trail, tier.reach);
-  scene.add(grass.group, createForest(shared, multisampled), await createSky(shared));
-  const post = new Post(renderer, tier.samples);
+  const flora = new Flora(shared, field, spots, trail);
+  await breathe();
+  const forest = createForest(shared, multisampled);
+  const dome = await createSky(shared, sky.sky);
+  const water = new Water(shared, sky.sky.uRain, tier.mirror);
+  water.mesh.renderOrder = 7;
+  const mirrored = new Set<Object3D>([mirrorGround, trees.group, places.group, forest, dome]);
+  const air = new Air(shared);
+  const kite = new Kite(shared);
+  const bouquet = new Bouquet(shared);
+  const audio = new Soundscape(remember.muted);
+  const journal = new Journal((entry) => panels.say(`${entry.name}, added to your journal`));
+  const cueAt = (cue: Parameters<Soundscape['cue']>[0], x: number, z: number): void => {
+    const [dx, dz] = [x - player.x, z - player.z];
+    const d = Math.hypot(dx, dz) || 1;
+    const right = (dx * Math.cos(player.yaw) - dz * Math.sin(player.yaw)) / d;
+    audio.cue(cue, right * 0.8, clamp(1.15 - d / 34, 0, 1));
+  };
+  const wildlife = new Wildlife(shared, flora, field, spots, {
+    seen: (id) => journal.note(id),
+    cue: cueAt,
+    splash: (x, z) => water.splash(x, z),
+  });
+  scene.add(
+    grass.group,
+    flora.group,
+    forest,
+    dome,
+    water.mesh,
+    air.group,
+    kite.group,
+    bouquet.mesh,
+    wildlife.group,
+  );
+  const post = new Post(renderer, tier.samples, shared.uSun.value, sky.shafts);
 
   const load = new AdaptiveLoad();
   let viewportHeight = 1;
+  const view: View = { x: 0, z: 0, forwardX: 0, forwardZ: -1, half: 1, pixel: 0.001 };
+  /** 0 is the naked eye, 1 a long lens. Only the camera changes it. */
+  let zoom = 0;
+  let shooting = false;
+  let ratioOverride = 0;
   const resize = (): void => {
     const width = canvas.clientWidth || 1;
     const height = canvas.clientHeight || 1;
-    const ratio = Math.min(window.devicePixelRatio, tier.maxPixelRatio) * load.load.resolution;
+    const ratio =
+      ratioOverride || Math.min(window.devicePixelRatio, tier.maxPixelRatio) * load.load.resolution;
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
     viewportHeight = canvas.height;
     post.resize(canvas.width, canvas.height);
+    water.resize(canvas.width, canvas.height);
     camera.aspect = width / height;
     // Portrait phones would otherwise look through a keyhole.
-    camera.fov = FOV + 14 * clamp((1 - camera.aspect) * 2, 0, 1);
+    const natural = FOV + 14 * clamp((1 - camera.aspect) * 2, 0, 1);
+    camera.fov = natural * Math.pow(0.24, zoom);
     camera.updateProjectionMatrix();
   };
   const applyLoad = (): void => {
@@ -132,7 +197,6 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
   };
   applyLoad();
 
-  const audio = new Soundscape(remember.muted);
   const toggleMute = (): void => {
     remember.muted = !remember.muted;
     audio.setMuted(remember.muted);
@@ -143,6 +207,155 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
   let stroll: Stroll | null = options.stroll ? new Stroll() : null;
   let pendingYaw = 0;
   let pendingPitch = 0;
+
+  // What the visitor is sitting on, if anything.
+  let seat: 'bench' | 'swing' | null = null;
+  const swing = { angle: 0, speed: 0 };
+  const seatPoint = new Vector3();
+  const stand = (): void => {
+    if (!seat) return;
+    const { yaw, pitch } = player;
+    if (seat === 'bench') {
+      player.place(
+        BENCH.x - Math.sin(BENCH.yaw) * 0.85,
+        BENCH.z - Math.cos(BENCH.yaw) * 0.85,
+        yaw,
+        pitch,
+      );
+    } else player.place(SWING.x + 0.75, SWING.z, yaw, pitch);
+    seat = null;
+  };
+  /** What the E key would do here. */
+  const offer = (): { text: string; plant?: Plant; sit?: 'bench' | 'swing' } | null => {
+    if (seat) return { text: 'Get up' };
+    if (Math.hypot(player.x - SWING.x, player.z - SWING.z) < REACH)
+      return { text: 'Sit on the swing', sit: 'swing' };
+    if (Math.hypot(player.x - BENCH.x, player.z - BENCH.z) < REACH)
+      return { text: 'Sit down', sit: 'bench' };
+    const x = player.x - Math.sin(player.yaw) * 0.75;
+    const z = player.z - Math.cos(player.yaw) * 0.75;
+    const plant = flora.nearest(
+      x,
+      z,
+      0.7,
+      (k) => 'bloom' in SPECIES[k]! || SPECIES[k]!.id === 'dandelion',
+    );
+    if (!plant) return null;
+    const { id, label } = SPECIES[plant.species]!;
+    return { text: id === 'dandelion' ? 'Blow the seeds away' : `Pick the ${label}`, plant };
+  };
+  const blow = (p: Plant, vx: number, vz: number): void => {
+    const y = heightAt(p.x, p.z) + SPECIES[p.species]!.height * p.scale;
+    flora.blow(p);
+    air.burst(p.x, y, p.z, vx, vz);
+    cueAt('puff', p.x, p.z);
+    journal.note('seeds');
+  };
+  const use = (): void => {
+    const found = offer();
+    if (!found) return;
+    if (seat) stand();
+    else if (found.sit) {
+      seat = found.sit;
+      player.lying = false;
+      if (seat === 'bench')
+        pendingYaw = Math.atan2(Math.sin(BENCH.yaw - player.yaw), Math.cos(BENCH.yaw - player.yaw));
+      else {
+        pendingYaw = -Math.atan2(Math.sin(player.yaw), Math.cos(player.yaw));
+        swing.speed = 0.35;
+      }
+      journal.note(seat);
+    } else if (found.plant) {
+      const p = found.plant;
+      if (SPECIES[p.species]!.id === 'dandelion')
+        return blow(p, -Math.sin(player.yaw) * 4, -Math.cos(player.yaw) * 4);
+      flora.pick(p);
+      bouquet.add(p.species);
+      panels.holding(bouquet.count);
+      cueAt('pick', p.x, p.z);
+    }
+  };
+
+  let nextMood: MoodName | null = null;
+  const setMood = (mood: MoodName): void => {
+    sky.setMood(mood);
+    bake();
+    if (mood === 'night') journal.note('firefly');
+    if (mood === 'morning') journal.note('mist');
+  };
+  const shoot = (on: boolean): void => {
+    shooting = on;
+    zoom = 0;
+    panels.shoot(on);
+    post.setLens(on);
+    bouquet.mesh.visible = !on && bouquet.count > 0;
+    if (on && document.pointerLockElement) document.exitPointerLock();
+    resize();
+  };
+  const savePhoto = (): void => {
+    // One frame at twice the detail, however low the live picture had to go.
+    ratioOverride = Math.min(2, 3840 / (canvas.clientWidth || 1));
+    grass.setDensity(tier.density);
+    resize();
+    draw();
+    canvas.toBlob((blob) => {
+      if (!blob) return panels.say('This browser could not save the photo');
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `meadow-${Date.now()}.png`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+      panels.say('Photo saved to your downloads');
+    });
+    ratioOverride = 0;
+    applyLoad();
+    draw();
+    audio.cue('shutter');
+  };
+  const act = (action: Action): void => {
+    if (action === 'mute') return toggleMute();
+    if (action === 'fps') return hud.toggleFps();
+    if (action === 'close') {
+      panels.openMenu(false);
+      panels.read(null);
+      if (shooting) shoot(false);
+      return;
+    }
+    if (action === 'journal') return panels.read(panels.reading ? null : journal.found);
+    if (action === 'time') {
+      const now = nextMood ?? sky.mood;
+      nextMood = MOODS[(MOODS.indexOf(now) + 1) % MOODS.length]!;
+      return panels.say(MOOD_LABELS[nextMood]);
+    }
+    if (action === 'rain') {
+      sky.toggleRain();
+      return panels.say(sky.raining ? 'Rain is coming' : 'The rain is passing');
+    }
+    if (action === 'photo') return shoot(!shooting);
+    stroll = null;
+    hud.hideHint();
+    if (action === 'use') use();
+    else if (action === 'lie') {
+      stand();
+      player.lying = !player.lying;
+    } else if (action === 'kite') {
+      kite.toggle();
+      if (kite.flying) journal.note('kite');
+    } else {
+      bouquet.clear();
+      panels.holding(0);
+    }
+  };
+  const panels = new Panels({
+    act,
+    lens(to, blur) {
+      zoom = to;
+      post.setLens(shooting && blur);
+      resize();
+    },
+    shutter: savePhoto,
+  });
+
   const input = new Input(canvas, hud, {
     look(yaw, pitch) {
       pendingYaw += yaw;
@@ -151,12 +364,37 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
     engage() {
       stroll = null;
       hud.hideHint();
+      if (seat === 'bench' && (input.intent.forward || input.intent.strafe)) stand();
     },
-    toggleMute,
-    toggleFps: () => hud.toggleFps(),
+    act,
+    zoom(by) {
+      if (shooting) panels.zoomBy(-by / 1500);
+    },
   });
 
-  const sound: SoundState = { gust: 0, leaves: 0, bare: 0, speed: 0, steps: 0 };
+  const sound: SoundState = {
+    gust: 0,
+    leaves: 0,
+    bare: 0,
+    speed: 0,
+    steps: 0,
+    buzz: 0,
+    rain: 0,
+    night: false,
+  };
+  const senses: Senses = {
+    time: 0,
+    x: 0,
+    z: 0,
+    eyeY: 0,
+    yaw: 0,
+    speed: 0,
+    low: 0,
+    still: 0,
+    gust: 0,
+    night: false,
+    rain: 0,
+  };
   const noise = shared.uNoise.value.image as { data: Uint8Array; width: number };
   /** The same rolling gusts the grass shader reads, sampled where the visitor stands. */
   const gustAt = (x: number, z: number, time: number): number => {
@@ -167,22 +405,65 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
   };
 
   let time = 40;
+  let turn = 0;
   let frame = 0;
   let last = 0;
   let frozen = false;
   let work = 0;
   const workLog: number[] = [];
 
+  const sit = (dt: number): void => {
+    if (seat === 'bench') {
+      player.ride(BENCH.x, heightAt(BENCH.x, BENCH.z) + BENCH.seat + 0.74, BENCH.z);
+      return;
+    }
+    // A pendulum. Leaning along with the movement feeds it, as on a real swing.
+    const lean =
+      input.intent.forward * Math.sign(swing.speed || 1) * (Math.abs(swing.angle) < 0.85 ? 1 : 0);
+    swing.speed +=
+      (-(9.81 / SWING.rope) * Math.sin(swing.angle) - swing.speed * 0.09 + lean * 0.55) * dt;
+    swing.angle += swing.speed * dt;
+    places.pose(swing.angle);
+    places.seatAt(swing.angle, seatPoint);
+    player.ride(
+      seatPoint.x,
+      seatPoint.y + Math.cos(swing.angle) * 0.74,
+      seatPoint.z + Math.sin(swing.angle) * 0.74,
+    );
+  };
+
+  /** Slow senses: what is in reach, and what has just been discovered. */
+  const notice = (): void => {
+    turn++;
+    if (turn % 6 === 0) panels.offer(shooting || stroll ? '' : (offer()?.text ?? ''));
+    const kind = turn % SPECIES.length;
+    if (flora.nearest(player.x, player.z, 2, (k) => k === kind)) journal.note(SPECIES[kind]!.id);
+    if (player.speed > 0.4) {
+      const p = flora.nearest(player.x, player.z, 0.45, (k) => SPECIES[k]!.id === 'dandelion');
+      if (p) blow(p, -Math.sin(player.yaw) * player.speed, -Math.cos(player.yaw) * player.speed);
+    }
+    if (Math.hypot(player.x - BRIDGE.x, player.z - BRIDGE.z) < 1.5) journal.note('bridge');
+    if (senses.still > 8 && player.lie > 0.9 && player.pitch > 0.4) journal.note('clouds');
+    if (sky.rainbow > 0.35) {
+      const facing =
+        Math.sin(player.yaw) * shared.uSun.value.x + Math.cos(player.yaw) * shared.uSun.value.z;
+      if (facing > 0.55) journal.note('rainbow');
+    }
+  };
+
   const step = (dt: number): void => {
     const ease = damp(LOOK_SMOOTHING, dt);
     player.turn(pendingYaw * ease, pendingPitch * ease);
     pendingYaw *= 1 - ease;
     pendingPitch *= 1 - ease;
-    player.update(dt, stroll ? stroll.update(dt, player) : input.intent);
+    if (seat) sit(dt);
+    else player.update(dt, stroll ? stroll.update(dt, player) : input.intent);
     trail.update(player.x, player.z, player.crouch, dt);
     time += dt;
     shared.uTime.value = time;
-    const swell = 0.8 + 0.2 * Math.sin(time * 0.13) + 0.12 * Math.sin(time * 0.31 + 2);
+    sky.update(dt);
+    const swell =
+      0.8 + 0.35 * sky.rain + 0.2 * Math.sin(time * 0.13) + 0.12 * Math.sin(time * 0.31 + 2);
     shared.uWind.value = swell;
 
     let nearest = Infinity;
@@ -192,8 +473,37 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
     sound.bare = bareAt(field, player.x, player.z);
     sound.speed = player.speed;
     sound.steps = player.steps;
+    if (!seat && Math.abs(swing.angle) + Math.abs(swing.speed) > 0.002) {
+      swing.speed += (-(9.81 / SWING.rope) * Math.sin(swing.angle) - swing.speed * 0.5) * dt;
+      swing.angle += swing.speed * dt;
+      places.pose(swing.angle);
+    }
+    senses.time = time;
+    senses.x = player.x;
+    senses.z = player.z;
+    senses.eyeY = player.eyeY;
+    senses.yaw = player.yaw;
+    senses.speed = player.speed;
+    senses.low = Math.max(player.crouch, player.lie);
+    senses.still = player.speed < 0.1 ? senses.still + dt : 0;
+    senses.gust = sound.gust;
+    senses.night = sky.mood === 'night';
+    senses.rain = sky.rain;
+    wildlife.update(dt, senses);
+    kite.update(dt, player.x, player.eyeY, player.z, player.yaw, sound.gust, time, view.pixel);
+    notice();
+    sound.buzz = wildlife.buzz;
+    sound.rain = sky.rain;
+    sound.night = senses.night;
     audio.update(dt, sound);
-    post.fade = Math.min(1, post.fade + dt / 1.8);
+    if (nextMood) {
+      // Another time of day arrives behind a short blink.
+      post.fade = Math.max(0, post.fade - dt / 0.5);
+      if (post.fade === 0) {
+        setMood(nextMood);
+        nextMood = null;
+      }
+    } else post.fade = Math.min(1, post.fade + dt / 1.4);
   };
 
   const draw = (): void => {
@@ -202,9 +512,14 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
     camera.position.set(player.x + cos * player.sway, player.eyeY, player.z - sin * player.sway);
     camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
     camera.updateMatrixWorld();
-    grass.update(camera, viewportHeight);
+    viewOf(camera, viewportHeight, view);
+    grass.update(view);
+    flora.update(view);
+    air.update(sky, view.pixel);
+    bouquet.update(camera, Math.sin(time * 1.7) * 0.012 + player.sway * 1.2);
     renderer.info.reset();
-    post.render(scene, camera);
+    water.reflect(renderer, scene, camera, mirrored);
+    post.render(scene, camera, sky.exposure, sky.saturation);
   };
 
   const tick = (now: number): void => {
@@ -279,6 +594,8 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
       input.dispose();
       audio.dispose();
       post.dispose();
+      panels.dispose();
+      water.dispose();
       trees.dispose();
       shadowTarget?.dispose();
       const textures = new Set<Texture>();
@@ -301,12 +618,24 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
     debug: {
       player,
       renderer,
+      scene,
+      sky,
+      act,
+      setMood,
+      wildlife,
+      flora,
+      /** Runs the world for a while without drawing it. */
+      skip(seconds: number): void {
+        for (let t = 0; t < seconds; t += 1 / 30) step(1 / 30);
+        draw();
+      },
       freeze(at: number): void {
         frozen = true;
         time = at;
         shared.uTime.value = at;
         post.fade = 1;
         stroll = null;
+        draw();
       },
       pose(x: number, z: number, yaw: number, pitch: number, crouch = 0): void {
         stroll = null;
@@ -321,6 +650,12 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
         yaw: player.yaw,
         pitch: player.pitch,
         crouch: player.crouch,
+        lie: player.lie,
+        seat,
+        mood: sky.mood,
+        rain: sky.rain,
+        flowers: bouquet.count,
+        found: [...journal.found],
         strolling: stroll !== null,
         audio: audio.running,
         calls: renderer.info.render.calls,

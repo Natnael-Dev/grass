@@ -37,6 +37,41 @@
         <path class="off" d="m16 9.5 5 5m0-5-5 5" />
       </svg>
     </button>
+    <button
+      id="more"
+      type="button"
+      aria-label="Things to do"
+      aria-expanded="false"
+      aria-controls="menu"
+      hidden
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14" /></svg>
+    </button>
+    <div id="menu" role="group" aria-label="Things to do" hidden>
+      <button type="button" data-act="time">Time of day<kbd>T</kbd></button>
+      <button type="button" data-act="rain">Rain<kbd>R</kbd></button>
+      <button type="button" data-act="lie">Lie down<kbd>X</kbd></button>
+      <button type="button" data-act="kite">Fly a kite<kbd>K</kbd></button>
+      <button type="button" data-act="photo">Take a photo<kbd>P</kbd></button>
+      <button type="button" data-act="journal">Journal<kbd>J</kbd></button>
+      <button type="button" data-act="drop" id="drop" hidden>Put flowers down<kbd>Q</kbd></button>
+    </div>
+    <button id="prompt" type="button" data-act="use" hidden></button>
+    <p id="toast" role="status"></p>
+    <section id="journal" aria-label="Journal" hidden>
+      <header>
+        <h2>Journal</h2>
+        <span id="tally"></span>
+        <button type="button" data-act="journal" aria-label="Close journal">Close</button>
+      </header>
+      <div id="pages" tabindex="0"></div>
+    </section>
+    <div id="camera" role="group" aria-label="Camera" hidden>
+      <label>Zoom <input id="zoom" type="range" min="0" max="1" step="0.01" value="0" /></label>
+      <label><input id="blur" type="checkbox" checked /> Blur background</label>
+      <button type="button" id="shutter">Save photo</button>
+      <button type="button" data-act="photo">Done</button>
+    </div>
     <div id="cover">
       <h1>Grass</h1>
       <p id="cover-text">Growing the meadow…</p>

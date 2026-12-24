@@ -6,10 +6,8 @@ import {
   InstancedBufferGeometry,
   Mesh,
   Vector2,
-  Vector3,
   Vector4,
   DynamicDrawUsage,
-  type PerspectiveCamera,
   type ShaderMaterial,
 } from 'three';
 import { mulberry32 } from '../core/random';
@@ -17,7 +15,7 @@ import { TRAIL_LENGTH, type Trail } from '../player/trail';
 import { worldMaterial, type WorldUniforms } from './material';
 import fragmentShader from './shaders/grass.frag.glsl?raw';
 import vertexShader from './shaders/grass.vert.glsl?raw';
-import { collectTiles, type Band } from './tiles';
+import { collectTiles, type Band, type View } from './tiles';
 
 interface BandSpec extends Band {
   /** Blades per square metre at full density. */
@@ -29,9 +27,9 @@ interface BandSpec extends Band {
 }
 
 const BANDS: readonly BandSpec[] = [
-  { tile: 4, near: 0, far: 13, blades: 210, segments: 4, width: 0.0085, capacity: 80 },
-  { tile: 8, near: 13, far: 42, blades: 62, segments: 2, width: 0.017, capacity: 140 },
-  { tile: 24, near: 42, far: 125, blades: 9, segments: 1, width: 0.05, capacity: 120 },
+  { tile: 4, near: 0, far: 11.5, blades: 180, segments: 4, width: 0.0091, capacity: 80 },
+  { tile: 8, near: 11.5, far: 42, blades: 50, segments: 2, width: 0.0192, capacity: 140 },
+  { tile: 24, near: 42, far: 125, blades: 8, segments: 1, width: 0.055, capacity: 120 },
 ];
 
 export const verticesPerBlade = (segments: number): number => segments * 2 + 1;
@@ -93,7 +91,6 @@ export class Grass {
     material: ShaderMaterial;
     tiles: InstancedBufferAttribute;
   }[] = [];
-  private readonly forward = new Vector3();
   private readonly pixel = { value: 0.001 };
 
   constructor(shared: WorldUniforms, trail: Trail, reach: number) {
@@ -130,23 +127,16 @@ export class Grass {
     }
   }
 
-  update(camera: PerspectiveCamera, viewportHeight: number): void {
-    const halfV = (camera.fov * Math.PI) / 360;
-    this.pixel.value = (2 * Math.tan(halfV)) / viewportHeight;
-    camera.getWorldDirection(this.forward);
-    const flat = Math.hypot(this.forward.x, this.forward.z);
-    // Looking steeply down or up opens the wedge until it covers everything around the feet.
-    const tilt = Math.acos(Math.min(1, flat));
-    const corner = Math.atan(Math.hypot(camera.aspect, 1) * Math.tan(halfV));
-    const half = tilt + corner >= Math.PI / 2 ? Math.PI : Math.atan(Math.tan(corner) / flat) + 0.06;
+  update(view: View): void {
+    this.pixel.value = view.pixel;
     for (const { band, geometry, tiles } of this.layers) {
       geometry.instanceCount = collectTiles(
         band,
-        camera.position.x,
-        camera.position.z,
-        this.forward.x / (flat || 1),
-        this.forward.z / (flat || 1),
-        half,
+        view.x,
+        view.z,
+        view.forwardX,
+        view.forwardZ,
+        view.half,
         tiles.array as Float32Array,
       );
       tiles.needsUpdate = true;

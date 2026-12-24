@@ -2,11 +2,22 @@
 
 A windy meadow at the end of the day that you can walk through in your browser.
 
-![A backlit meadow with trees, a footpath and light shafts](public/og.jpg)
+![A pond with cattails and poppies in the late sun](public/og.jpg)
 
 It starts as a slow stroll along a footpath. Take over whenever you like: walk toward the sun, wander into
-the hills, or crouch until the grass closes over you. The sound of wind, leaves, footsteps and birds is
-generated live. There is no goal, no account and no tracking.
+the hills, or crouch until the grass closes over you. There is no goal, no account and no tracking.
+
+## What lives here
+
+- **Plants:** poppies, daisies, cornflowers, buttercups, dandelion clocks, clover, seed grass, ferns,
+  mushrooms, cattails and water lilies. Pick a small bouquet, or walk through a dandelion and watch it go.
+- **Animals:** butterflies, bumblebees, dragonflies, grasshoppers, finches, buzzards, frogs, rabbits and
+  deer. They notice you. Go slowly, crouch, or lie still.
+- **Places:** a pond with a plank bridge, a swing under the first big tree, a bench on the hill.
+- **Skies:** late sun, misty morning, moonlit night with fireflies, and rain with a rainbow after it.
+- **Things to do:** lie down, swing, fly a kite, take photos, fill the journal.
+
+Every model is built in code and every sound is synthesised, so none of this adds a download.
 
 ## Controls
 
@@ -17,6 +28,15 @@ generated live. There is no goal, no account and no tracking.
 | Run / crouch | <kbd>Shift</kbd> / <kbd>C</kbd>     | Double-tap the right half to crouch |
 | Sound        | <kbd>M</kbd> or the button          | The button                          |
 | FPS pill     | <kbd>F</kbd>                        |                                     |
+| Use, pick    | <kbd>E</kbd>                        | Tap the prompt                      |
+| Lie down     | <kbd>X</kbd>                        | Menu                                |
+| Time / rain  | <kbd>T</kbd> / <kbd>R</kbd>         | Menu                                |
+| Kite         | <kbd>K</kbd>                        | Menu                                |
+| Photo        | <kbd>P</kbd>, wheel zooms           | Menu                                |
+| Journal      | <kbd>J</kbd>                        | Menu                                |
+| Drop flowers | <kbd>Q</kbd>                        | Menu                                |
+
+On the swing, hold <kbd>W</kbd> to go higher.
 
 It needs a browser with WebGL 2. With "reduce motion" switched on, the opening stroll and head bob are off.
 

@@ -9,10 +9,20 @@ export interface Tier {
   maxPixelRatio: number;
   samples: number;
   shadowSize: number;
+  /** Size of the pond's mirror image relative to the screen; 0 reflects plain sky. */
+  mirror: number;
 }
 
 export const TIERS: Record<TierName, Tier> = {
-  low: { name: 'low', density: 0.4, reach: 0.7, maxPixelRatio: 1, samples: 0, shadowSize: 2048 },
+  low: {
+    name: 'low',
+    density: 0.4,
+    reach: 0.7,
+    maxPixelRatio: 1,
+    samples: 0,
+    shadowSize: 2048,
+    mirror: 0,
+  },
   medium: {
     name: 'medium',
     density: 0.65,
@@ -20,8 +30,17 @@ export const TIERS: Record<TierName, Tier> = {
     maxPixelRatio: 1.25,
     samples: 2,
     shadowSize: 4096,
+    mirror: 0.35,
   },
-  high: { name: 'high', density: 1, reach: 1, maxPixelRatio: 1.5, samples: 4, shadowSize: 4096 },
+  high: {
+    name: 'high',
+    density: 0.92,
+    reach: 1,
+    maxPixelRatio: 1.5,
+    samples: 4,
+    shadowSize: 4096,
+    mirror: 0.45,
+  },
 };
 
 export function pickTier(coarsePointer: boolean, cores: number, memoryGb: number): TierName {

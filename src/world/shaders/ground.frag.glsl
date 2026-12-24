@@ -20,6 +20,9 @@ float earthHeight(vec2 xz) {
 }
 
 void main() {
+  #ifdef MIRROR
+    if (vWorld.y < POND_LEVEL) discard;
+  #endif
   vec2 xz = vWorld.xz;
   vec3 view = normalize(vWorld - cameraPosition);
   float dist = distance(vWorld, cameraPosition);
@@ -48,6 +51,7 @@ void main() {
     float detail = 1.0 - smoothstep(12.0, 50.0, dist);
     vec3 en = normalize(n - vec3(slope.x, 0.0, slope.y) * 0.09 * detail);
     vec3 earth = mix(vec3(0.050, 0.036, 0.024), vec3(0.165, 0.120, 0.082), smoothstep(0.3, 0.85, h));
+    earth *= 1.0 - 0.5 * max(uWet, smoothstep(POND_LEVEL + 0.35, POND_LEVEL + 0.05, vWorld.y) * step(length(xz - vec2(-8.0, -32.0)), 26.0));
     float sunOn = max(dot(en, uSun), 0.0);
     vec3 earthColor = earth * (SUN_LIGHT * lit * sunOn * 0.75 + SKY_LIGHT * (0.45 + 0.4 * h));
     color = mix(color, earthColor, bare);

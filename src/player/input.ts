@@ -12,12 +12,40 @@ export interface StickView {
   hide(): void;
 }
 
+export type Action =
+  | 'use'
+  | 'lie'
+  | 'time'
+  | 'rain'
+  | 'kite'
+  | 'photo'
+  | 'journal'
+  | 'drop'
+  | 'close'
+  | 'mute'
+  | 'fps';
+
+const ACTION_KEYS: Record<string, Action> = {
+  KeyE: 'use',
+  KeyX: 'lie',
+  KeyT: 'time',
+  KeyR: 'rain',
+  KeyK: 'kite',
+  KeyP: 'photo',
+  KeyJ: 'journal',
+  KeyQ: 'drop',
+  KeyM: 'mute',
+  KeyF: 'fps',
+  Escape: 'close',
+};
+
 export interface InputHandlers {
   look(yaw: number, pitch: number): void;
   /** The visitor walked, looked or crouched on purpose. */
   engage(): void;
-  toggleMute(): void;
-  toggleFps(): void;
+  act(action: Action): void;
+  /** Mouse wheel, positive toward the visitor. */
+  zoom(by: number): void;
 }
 
 const MOVE_KEYS: Record<string, readonly [number, number]> = {
@@ -53,6 +81,7 @@ export class Input {
     surface.addEventListener('pointermove', this.pointerMove, { signal });
     surface.addEventListener('pointerup', this.pointerUp, { signal });
     surface.addEventListener('pointercancel', this.pointerUp, { signal });
+    surface.addEventListener('wheel', (e) => this.on.zoom(e.deltaY), { signal, passive: true });
     surface.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
   }
 
@@ -103,8 +132,8 @@ export class Input {
     }
     if (e.repeat) return;
     if (e.code === 'KeyC') this.toggleCrouch();
-    else if (e.code === 'KeyM') this.on.toggleMute();
-    else if (e.code === 'KeyF') this.on.toggleFps();
+    const action = ACTION_KEYS[e.code];
+    if (action) this.on.act(action);
   };
 
   private readonly keyUp = (e: KeyboardEvent): void => {

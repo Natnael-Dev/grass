@@ -89,7 +89,8 @@ void main() {
   vec3 color = albedo * light;
 
   // A dull waxy sheen of sky on upturned blades keeps shade from going flat.
-  color += vec3(0.010, 0.013, 0.010) * t * t * pow(1.0 - abs(dot(normal, view)), 2.0);
+  color *= 1.0 - 0.22 * uWet;
+  color += SKY_LIGHT * (0.034 + 0.16 * uWet) * t * t * pow(1.0 - abs(dot(normal, view)), 2.0);
 
   vColor = haze(color, p);
   vSide = aShape.y;

@@ -1,6 +1,6 @@
 import type { StickView } from '../player/input';
 
-const byId = <T extends HTMLElement>(id: string): T => {
+export const byId = <T extends HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
   if (!el) throw new Error(`Missing #${id}`);
   return el as T;
@@ -31,8 +31,8 @@ export class Hud implements StickView {
     this.fps.hidden = false;
     this.sound.hidden = false;
     this.hint.textContent = touch
-      ? 'Left thumb walks, right thumb looks. Double-tap to crouch.'
-      : 'Click to look around. WASD to walk, Shift to run, C to crouch.';
+      ? 'Left thumb walks, right thumb looks. Double-tap to crouch. More in the menu.'
+      : 'Click to look around. WASD to walk, Shift to run, C to crouch. More in the menu, top right.';
     this.hint.classList.add('shown');
   }
 

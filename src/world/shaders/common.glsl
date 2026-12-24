@@ -7,8 +7,14 @@ uniform vec3 uSun;
 uniform float uTime;
 uniform float uWind;
 
-const vec3 SUN_LIGHT = vec3(2.85, 2.08, 1.12);
-const vec3 SKY_LIGHT = vec3(0.31, 0.37, 0.23);
+uniform vec3 uSunLight;
+uniform vec3 uSkyLight;
+uniform vec4 uHazeFar;   // colour, density
+uniform vec4 uHazeSun;   // colour, density when looking at the sun
+uniform float uWet;      // 0 dry, 1 soaked
+
+#define SUN_LIGHT uSunLight
+#define SKY_LIGHT uSkyLight
 const vec2 WIND_DIR = vec2(0.83, 0.56);
 
 vec4 fieldAt(vec2 xz) {
@@ -67,6 +73,6 @@ vec3 haze(vec3 color, vec3 p) {
   float dist = length(ray);
   float toward = max(dot(ray / dist, uSun), 0.0);
   float glow = pow(toward, 7.0);
-  float amount = 1.0 - exp(-dist * mix(0.0007, 0.0030, glow));
-  return mix(color, mix(vec3(0.10, 0.125, 0.11), vec3(0.46, 0.37, 0.24), glow), amount);
+  float amount = 1.0 - exp(-dist * mix(uHazeFar.w, uHazeSun.w, glow));
+  return mix(color, mix(uHazeFar.rgb, uHazeSun.rgb, glow), amount);
 }

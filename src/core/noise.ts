@@ -5,28 +5,45 @@ const hash = (x: number, y: number, seed: number): number => {
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return (h ^ (h >>> 16)) >>> 0;
 };
-const grad = (h: number, x: number, y: number): number => {
-  const a = (h / 4294967296) * Math.PI * 2;
-  return Math.cos(a) * x + Math.sin(a) * y;
-};
 const fade = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10);
 
-/** 2D gradient noise in about [-0.7, 0.7]. A period makes it tile. */
+/** Per seed: the cell last asked about, and the gradients at its four corners. */
+interface Cell {
+  ix: number;
+  iy: number;
+  period: number;
+  g: Float64Array;
+}
+const cells: Cell[] = [];
+
+function cellAt(ix: number, iy: number, seed: number, period: number): Float64Array {
+  const cell = (cells[seed] ??= { ix: NaN, iy: 0, period: 0, g: new Float64Array(8) });
+  if (cell.ix === ix && cell.iy === iy && cell.period === period) return cell.g;
+  cell.ix = ix;
+  cell.iy = iy;
+  cell.period = period;
+  const wrap = (v: number): number => (period ? ((v % period) + period) % period : v);
+  for (let k = 0; k < 4; k++) {
+    const a = (hash(wrap(ix + (k & 1)), wrap(iy + (k >> 1)), seed) / 4294967296) * Math.PI * 2;
+    cell.g[k * 2] = Math.cos(a);
+    cell.g[k * 2 + 1] = Math.sin(a);
+  }
+  return cell.g;
+}
+
+/** 2D gradient noise in about [-0.7, 0.7]. A period makes it tile. `seed` is a small integer. */
 export function noise2(x: number, y: number, seed = 0, period = 0): number {
   const ix = Math.floor(x);
   const iy = Math.floor(y);
   const fx = x - ix;
   const fy = y - iy;
-  const wrap = (v: number): number => (period ? ((v % period) + period) % period : v);
-  const x0 = wrap(ix);
-  const x1 = wrap(ix + 1);
-  const y0 = wrap(iy);
-  const y1 = wrap(iy + 1);
+  // Neighbouring points mostly share a cell, and the gradients are the expensive part.
+  const g = cellAt(ix, iy, seed, period);
   const u = fade(fx);
-  const a = grad(hash(x0, y0, seed), fx, fy);
-  const b = grad(hash(x1, y0, seed), fx - 1, fy);
-  const c = grad(hash(x0, y1, seed), fx, fy - 1);
-  const d = grad(hash(x1, y1, seed), fx - 1, fy - 1);
+  const a = g[0]! * fx + g[1]! * fy;
+  const b = g[2]! * (fx - 1) + g[3]! * fy;
+  const c = g[4]! * fx + g[5]! * (fy - 1);
+  const d = g[6]! * (fx - 1) + g[7]! * (fy - 1);
   const top = a + (b - a) * u;
   return top + (c + (d - c) * u - top) * fade(fy);
 }

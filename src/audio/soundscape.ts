@@ -11,7 +11,13 @@ export interface SoundState {
   speed: number;
   /** Running count of footfalls. */
   steps: number;
+  /** Bees close by, 0..1. */
+  buzz: number;
+  rain: number;
+  night: boolean;
 }
+
+export type Cue = 'flush' | 'hop' | 'plop' | 'croak' | 'thump' | 'pick' | 'puff' | 'shutter';
 
 const NOISE_SECONDS = 5;
 
@@ -23,6 +29,9 @@ export class Soundscape {
   private low!: { filter: BiquadFilterNode; gain: GainNode };
   private grass!: { filter: BiquadFilterNode; gain: GainNode };
   private leaves!: { filter: BiquadFilterNode; gain: GainNode };
+  private rain!: { filter: BiquadFilterNode; gain: GainNode };
+  private bees!: GainNode;
+  private crickets!: GainNode;
   private steps = 0;
   private nextBird = 4;
   private level = { gust: 0.3, leaves: 0 };
@@ -67,6 +76,10 @@ export class Soundscape {
     ease(this.grass.filter.frequency, lerp(2100, 3600, gust));
     ease(this.leaves.gain.gain, leaves * (0.01 + gust * 0.075));
 
+    ease(this.rain.gain.gain, s.rain * 0.085);
+    ease(this.bees.gain, s.buzz * 0.02);
+    ease(this.crickets.gain, s.night ? 0.012 * (1 - s.rain) : 0);
+
     if (s.steps !== this.steps) {
       this.steps = s.steps;
       this.footstep(s.bare, clamp(s.speed / 4, 0.25, 1));
@@ -74,8 +87,76 @@ export class Soundscape {
     this.nextBird -= dt;
     if (this.nextBird <= 0) {
       this.nextBird = 5 + Math.random() * 13;
-      this.bird();
+      if (!s.night && s.rain < 0.4) this.bird();
     }
+  }
+
+  /** A single sound from an animal or a thing. `pan` is -1 left to 1 right, `near` 0..1. */
+  cue(cue: Cue, pan = 0, near = 1): void {
+    const { ctx } = this;
+    if (!ctx || ctx.state !== 'running' || near <= 0) return;
+    const out = ctx.createStereoPanner();
+    out.pan.value = clamp(pan, -1, 1);
+    out.connect(this.master);
+    const now = ctx.currentTime;
+    const hit = (at: number, length: number, f: number, q: number, level: number): void =>
+      this.burst(now + at, length, f, q, level * near, out);
+    const tone = (
+      at: number,
+      length: number,
+      from: number,
+      to: number,
+      level: number,
+      type: OscillatorType = 'sine',
+    ): void => {
+      const osc = ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.setValueAtTime(from, now + at);
+      osc.frequency.exponentialRampToValueAtTime(to, now + at + length);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0, now + at);
+      gain.gain.linearRampToValueAtTime(level * near, now + at + length * 0.2);
+      gain.gain.linearRampToValueAtTime(0, now + at + length);
+      osc.connect(gain).connect(out);
+      osc.start(now + at);
+      osc.stop(now + at + length + 0.02);
+    };
+    if (cue === 'flush') {
+      for (let i = 0; i < 46; i++)
+        hit(
+          i * 0.038 + Math.random() * 0.03,
+          0.055,
+          700 + Math.random() * 900,
+          0.8,
+          0.2 * Math.exp(-i * 0.05),
+        );
+      for (let i = 0; i < 6; i++)
+        tone(0.1 + i * 0.11 + Math.random() * 0.06, 0.07, 3600 + Math.random() * 900, 2900, 0.014);
+    } else if (cue === 'hop') hit(0, 0.05, 3800, 2, 0.12);
+    else if (cue === 'plop') {
+      tone(0.02, 0.09, 260, 720, 0.12);
+      hit(0, 0.22, 1100, 0.7, 0.3);
+    } else if (cue === 'croak') {
+      const base = 90 + Math.random() * 45;
+      for (let i = 0; i < 9; i++)
+        tone(
+          i * 0.034,
+          0.03,
+          base * 4.2,
+          base * 3.6,
+          0.03 * Math.sin(((i + 1) / 10) * Math.PI),
+          'sawtooth',
+        );
+    } else if (cue === 'thump')
+      for (let i = 0; i < 9; i++)
+        hit(i * 0.15 + (i % 2) * 0.05, 0.1, 95, 1.2, 0.5 * Math.exp(-i * 0.22));
+    else if (cue === 'pick') hit(0, 0.05, 1900, 1.4, 0.3);
+    else if (cue === 'puff') hit(0, 0.4, 1500, 0.4, 0.16);
+    else {
+      hit(0, 0.03, 3000, 1, 0.4);
+      hit(0.09, 0.04, 2200, 1, 0.3);
+    }
+    setTimeout(() => out.disconnect(), 3000);
   }
 
   dispose(): void {
@@ -112,6 +193,54 @@ export class Soundscape {
     this.low = this.bed('lowpass', 260, 0.4, 0);
     this.grass = this.bed('bandpass', 2600, 0.5, 1.7);
     this.leaves = this.bed('bandpass', 5200, 0.7, 3.1);
+    this.rain = this.bed('highpass', 1500, 0.3, 2.3);
+
+    const voice = (
+      type: OscillatorType,
+      frequency: number,
+      to: AudioNode | AudioParam,
+    ): OscillatorNode => {
+      const osc = ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.value = frequency;
+      // The overloads do not accept the union, though both are fine to connect to.
+      osc.connect(to as AudioNode);
+      osc.start();
+      return osc;
+    };
+    const silent = (): GainNode => {
+      const g = ctx.createGain();
+      g.gain.value = 0;
+      g.connect(this.master);
+      return g;
+    };
+    this.bees = silent();
+    const soft = ctx.createBiquadFilter();
+    soft.frequency.value = 900;
+    soft.connect(this.bees);
+    const hum = voice('sawtooth', 172, soft);
+    const depth = ctx.createGain();
+    depth.gain.value = 13;
+    voice('sine', 0.9, depth);
+    depth.connect(hum.frequency);
+    voice('sawtooth', 181, soft);
+
+    // Crickets: a high tone chopped fast, and again slowly.
+    this.crickets = silent();
+    for (const [pitch, chop, chirp] of [
+      [4300, 31, 1.9],
+      [4750, 27, 1.35],
+    ] as const) {
+      const slow = ctx.createGain();
+      slow.gain.value = 0;
+      slow.connect(this.crickets);
+      const fast = ctx.createGain();
+      fast.gain.value = 0;
+      fast.connect(slow);
+      voice('sine', pitch, fast);
+      voice('square', chop, fast.gain);
+      voice('sine', chirp, slow.gain);
+    }
   }
 
   private bed(
@@ -136,7 +265,14 @@ export class Soundscape {
     return { filter, gain };
   }
 
-  private burst(at: number, length: number, frequency: number, q: number, level: number): void {
+  private burst(
+    at: number,
+    length: number,
+    frequency: number,
+    q: number,
+    level: number,
+    out: AudioNode = this.master,
+  ): void {
     const ctx = this.ctx!;
     const source = ctx.createBufferSource();
     source.buffer = this.noise;
@@ -148,7 +284,7 @@ export class Soundscape {
     gain.gain.setValueAtTime(0, at);
     gain.gain.linearRampToValueAtTime(level, at + length * 0.3);
     gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
-    source.connect(filter).connect(gain).connect(this.master);
+    source.connect(filter).connect(gain).connect(out);
     source.start(at, Math.random() * (NOISE_SECONDS - 1), length + 0.05);
   }
 

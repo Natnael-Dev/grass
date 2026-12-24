@@ -18,8 +18,34 @@ export const SUN: readonly [number, number, number] = [
   Math.cos(SUN_ELEVATION) * Math.sin(SUN_AZIMUTH),
 ];
 
-/** Ground height: gentle knolls where you walk, a ring of wooded mounds around them. */
+/** Still water in the natural hollow west of the big trees; a narrow arm reaches under the path. */
+export const POND = { x: -3, z: -32, rx: 11, rz: 6.6, level: -4.15 } as const;
+const ARM = { x0: -11, x1: -23, z: -31, half: 1.35 } as const;
+
+/** Rough signed distance to the shoreline in metres, negative on the water side. */
+export function shoreDistance(x: number, z: number): number {
+  const px = (x - POND.x) / POND.rx;
+  const pz = (z - POND.z) / POND.rz;
+  const k = Math.hypot(px, pz);
+  const basin = k < 1e-3 ? -POND.rz : ((k - 1) * k) / Math.hypot(px / POND.rx, pz / POND.rz);
+  const ax = Math.min(ARM.x0, Math.max(ARM.x1, x));
+  const arm = Math.hypot(x - ax, z - ARM.z) - ARM.half;
+  return Math.min(basin, arm) + noise2(x / 2.6, z / 2.6, 21) * 0.7;
+}
+
+/** Ground height: the open meadow, hollowed out where the pond lies. */
 export function heightAt(x: number, z: number): number {
+  const land = meadowHeight(x, z);
+  if (Math.abs(x - POND.x) > 34 || Math.abs(z - POND.z) > 20) return land;
+  const d = shoreDistance(x, z);
+  const bank = POND.level + lerp(-0.95, 0.38, smoothstep(-2.6, 0.7, d)) + Math.max(0, d) * 0.05;
+  // Keep the surroundings above the water line, so that it cannot show up as stray puddles.
+  const dry = land + Math.max(0, POND.level + 0.4 - land) * smoothstep(13, 9, d);
+  return lerp(bank, dry, smoothstep(0.8, 11, d));
+}
+
+/** Gentle knolls where you walk, a ring of wooded mounds around them. */
+function meadowHeight(x: number, z: number): number {
   const r = Math.hypot(x, z);
   const knolls =
     noise2(x / 58, z / 58, 1) * 11 +
@@ -92,6 +118,47 @@ export function distanceToPath(x: number, z: number): number {
   return Math.sqrt(best);
 }
 
+/** The plank bridge: where the path meets the arm of the pond. */
+export const BRIDGE = ((): { x: number; z: number; dx: number; dz: number } => {
+  let k = 0;
+  let best = Infinity;
+  PATH_SAMPLES.forEach((p, i) => {
+    const d = Math.abs(p.z - ARM.z) + (p.x < ARM.x1 || p.x > ARM.x0 ? 99 : 0);
+    if (d < best) [best, k] = [d, i];
+  });
+  const [a, b] = [PATH_SAMPLES[k - 8]!, PATH_SAMPLES[k + 8]!];
+  const len = Math.hypot(b.x - a.x, b.z - a.z);
+  const { x, z } = PATH_SAMPLES[k]!;
+  return { x, z, dx: (b.x - a.x) / len, dz: (b.z - a.z) / len };
+})();
+export const BRIDGE_HALF = { length: 3, width: 0.85 } as const;
+
+/** Height of the gently arched deck, `s` metres from the middle of the bridge. */
+export const deckHeight = (s: number): number =>
+  POND.level + 0.42 + 0.34 * (1 - (s / BRIDGE_HALF.length) ** 2);
+
+/** What feet stand on: the ground, or the bridge over it. */
+export function walkHeight(x: number, z: number): number {
+  const ground = heightAt(x, z);
+  const rx = x - BRIDGE.x;
+  const rz = z - BRIDGE.z;
+  const along = rx * BRIDGE.dx + rz * BRIDGE.dz;
+  const across = rx * BRIDGE.dz - rz * BRIDGE.dx;
+  if (Math.abs(along) > BRIDGE_HALF.length || Math.abs(across) > BRIDGE_HALF.width) return ground;
+  return Math.max(ground, deckHeight(along));
+}
+
+export const BENCH = { x: 28.6, z: 9.2, yaw: 0.5, seat: 0.45 } as const;
+/** The swing hangs from the first tree beside the path. */
+export const SWING = { x: -8.55, z: 9.7, top: 3.62, rope: 3.0 } as const;
+
+/** Earth worn bare by feet: under the swing and in front of the bench. */
+const wornAt = (x: number, z: number): number =>
+  Math.max(
+    smoothstep(1.5, 0.7, Math.hypot((x - SWING.x) * 1.5, z - SWING.z)),
+    smoothstep(1.6, 0.8, Math.hypot(x - BENCH.x + 0.35, z - BENCH.z + 0.6)),
+  );
+
 export interface Field {
   size: number;
   /** RGBA float per texel: height, normal x, normal z, bare earth 0..1. */
@@ -134,7 +201,9 @@ export function buildField(size: number): Field {
       const patch = smoothstep(0.42, 0.52, noise2(x / 5.5, z / 5.5, 9)) * 0.7;
       data[k * 4 + 1] = nx / len;
       data[k * 4 + 2] = nz / len;
-      data[k * 4 + 3] = Math.max(path, patch);
+      const wet = smoothstep(0.22, 0.02, data[k * 4]! - POND.level);
+      const mud = wet && shoreDistance(x, z) < 1 ? wet : 0;
+      data[k * 4 + 3] = Math.max(path, patch, mud, wornAt(x, z));
     }
   }
   return { size, data };
@@ -179,6 +248,7 @@ export function placeTrees(): TreeSpot[] {
     const z = Math.sin(a) * r;
     if (noise2(x / 45, z / 45, 12) < 0.02) continue; // groves, with open ground between them
     if (distanceToPath(x, z) < 2.4) continue;
+    if (Math.abs(x - POND.x) < 26 && shoreDistance(x, z) < 2) continue;
     if (spots.some((s) => Math.hypot(s.x - x, s.z - z) < 8.5)) continue;
     spots.push({
       x,

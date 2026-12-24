@@ -200,3 +200,241 @@ body {
     transition: none !important;
   }
 }
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+kbd {
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  min-width: 22px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.16);
+  text-align: center;
+}
+
+#more {
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top));
+  right: calc(16px + env(safe-area-inset-right));
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.55);
+}
+
+#more:hover,
+#prompt:hover {
+  background: rgb(0 0 0 / 0.8);
+}
+
+#more svg {
+  width: 22px;
+  height: 22px;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+#menu {
+  position: fixed;
+  top: calc(64px + env(safe-area-inset-top));
+  right: calc(16px + env(safe-area-inset-right));
+  display: grid;
+  padding: 6px;
+  border-radius: 12px;
+  background: rgb(13 17 9 / 0.88);
+}
+
+#menu button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 28px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font-size: 15px;
+  text-align: left;
+}
+
+#menu button:hover {
+  background: rgb(255 255 255 / 0.1);
+}
+
+#prompt {
+  position: fixed;
+  left: 50%;
+  bottom: calc(24% + env(safe-area-inset-bottom));
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 16px 0 12px;
+  border: 0;
+  border-radius: 22px;
+  background: rgb(0 0 0 / 0.55);
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+#toast {
+  position: fixed;
+  top: calc(16px + env(safe-area-inset-top));
+  left: 50%;
+  max-width: calc(100vw - 180px);
+  translate: -50% 0;
+  text-align: center;
+  font-size: 15px;
+  text-shadow:
+    0 1px 8px rgb(0 0 0 / 0.9),
+    0 0 2px rgb(0 0 0 / 0.8);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.6s;
+}
+
+#toast.shown {
+  opacity: 1;
+}
+
+#journal {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(430px, 100vw);
+  display: flex;
+  flex-direction: column;
+  padding: calc(18px + env(safe-area-inset-top)) 0 0 env(safe-area-inset-left);
+  background: #f0ead6;
+  color: #2b2a1c;
+}
+
+#journal header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 0 22px 12px;
+}
+
+#journal h2 {
+  font-size: 24px;
+}
+
+#tally {
+  flex: 1;
+  color: #5d5a42;
+}
+
+#journal header button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid #a49d7e;
+  border-radius: 8px;
+  background: none;
+}
+
+#pages {
+  overflow-y: auto;
+  padding: 0 22px calc(24px + env(safe-area-inset-bottom));
+}
+
+#pages h3 {
+  margin: 18px 0 6px;
+  font-size: 17px;
+}
+
+#pages ul {
+  padding: 0;
+  list-style: none;
+}
+
+#pages li {
+  display: grid;
+  gap: 2px;
+  padding: 9px 0;
+  border-top: 1px solid #d6cdae;
+  line-height: 1.35;
+  color: #66624a;
+}
+
+#pages li b {
+  font-weight: 500;
+}
+
+#pages li.found {
+  color: #2b2a1c;
+}
+
+#pages li.found b {
+  font-weight: 700;
+  color: #3d5a1c;
+}
+
+#camera {
+  position: fixed;
+  left: 50%;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  translate: -50% 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px 18px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgb(13 17 9 / 0.88);
+  font-size: 15px;
+}
+
+#camera label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+#camera input {
+  accent-color: #d9b765;
+}
+
+#camera button {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.14);
+}
+
+#camera #shutter {
+  background: #d9b765;
+  color: #1a1508;
+  font-weight: 600;
+}
+
+.shooting :is(#fps, #sound, #more, #menu, #prompt, #hint, #stick) {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  #menu kbd,
+  #prompt kbd {
+    display: none;
+  }
+
+  #prompt {
+    padding: 0 18px;
+  }
+}

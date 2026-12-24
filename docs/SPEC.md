@@ -19,7 +19,7 @@ everything under "Our decisions" fills a gap it leaves open.
 - **Camera:** first person, eye height, smooth mouse look, unhurried walking.
 - **Light:** one low sun. High contrast, dark exposure, warm light against cool shade, light vignette.
 - **Motion:** blades, stems and leaves move all the time; gusts travel; clouds barely move.
-- **Interaction:** look, walk, get down into the grass, grass parts around the viewer. Nothing else.
+- **Interaction:** look, walk, get down into the grass, grass parts around the viewer.
 - **UI:** a small `60 FPS` pill at top left. The speaker button at bottom right belongs to the video
   player, but it sits well there, so we use that spot for our own sound toggle.
 - **Audio:** the track is digital silence, so it says nothing about sound.
@@ -33,14 +33,26 @@ everything under "Our decisions" fills a gap it leaves open.
   double-tap crouches.
 - Sound is synthesised: wind that follows the visual gusts, leaves near trees, footsteps that differ on
   grass and earth, sparse birds. It starts on the first gesture and the mute choice is remembered.
-- The world is a fixed 115 m-radius walkable meadow. One time of day. No scores, menus or modes.
+- The world is a fixed 115 m-radius walkable meadow. It opens in the
+  recording's late sun. No scores or timers.
+
+## The living meadow
+
+Added at the owner's request after the first version, and deliberately beyond the recording: flowers and
+other plants, animals, a pond, a swing and a bench, three times of day, rain, a kite, a photo mode and a
+journal. Rules that keep it one place rather than a pile of features:
+
+- The opening view, light and stroll stay those of the recording.
+- Nothing is announced or required. Things are found, and the journal only remembers them.
+- Animals react to speed, posture and distance, so being calm is the way to see more.
+- No downloaded models, textures or sounds. Everything new is geometry built in code.
 
 ## Targets
 
 | Target                           | Budget                            |
 | -------------------------------- | --------------------------------- |
 | Download (gzip, all assets)      | ≤ 500 KB, largest JS ≤ 300 KB     |
-| Draw calls per frame             | ≤ 40                              |
+| Draw calls per frame             | ≤ 75                              |
 | Triangles per frame, high tier   | ≤ 1.5 M                           |
 | Main-thread work per frame       | ≤ 2 ms median                     |
 | Per-frame allocation in our code | none in the grass/player hot path |
@@ -51,7 +63,7 @@ everything under "Our decisions" fills a gap it leaves open.
 | Risk                                    | Answer                                                                           |
 | --------------------------------------- | -------------------------------------------------------------------------------- |
 | Grass cost                              | Three distance bands of instanced tiles, per-blade thinning, per-vertex lighting |
-| Long low-sun shadows are expensive      | Sun and world are static, so shadows are baked once at load                      |
+| Long low-sun shadows are expensive      | Shadows are baked once, and again only when the time of day is changed           |
 | Procedural clouds look fake or cost GPU | Ray-marched offline by `scripts/bake-clouds.mjs`, shipped as one small image     |
 | Leaf cards shimmer                      | Mip-corrected alpha plus alpha-to-coverage MSAA                                  |
 | Weak devices                            | Tiers plus an adaptive controller for resolution and blade count                 |

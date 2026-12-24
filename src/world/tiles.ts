@@ -1,3 +1,5 @@
+import { Vector3, type PerspectiveCamera } from 'three';
+
 /** A band of grass tiles between two distances from the viewer. */
 export interface Band {
   tile: number;
@@ -48,4 +50,33 @@ export function collectTiles(
     }
   }
   return count;
+}
+
+/** What the camera sees, flattened onto the ground, for culling tiles. */
+export interface View {
+  x: number;
+  z: number;
+  forwardX: number;
+  forwardZ: number;
+  half: number;
+  /** World size of a pixel one metre away. */
+  pixel: number;
+}
+
+const forward = new Vector3();
+
+export function viewOf(camera: PerspectiveCamera, viewportHeight: number, out: View): View {
+  const halfV = (camera.fov * Math.PI) / 360;
+  camera.getWorldDirection(forward);
+  const flat = Math.hypot(forward.x, forward.z);
+  // Looking steeply down or up opens the wedge until it covers everything around the feet.
+  const tilt = Math.acos(Math.min(1, flat));
+  const corner = Math.atan(Math.hypot(camera.aspect, 1) * Math.tan(halfV));
+  out.x = camera.position.x;
+  out.z = camera.position.z;
+  out.forwardX = forward.x / (flat || 1);
+  out.forwardZ = forward.z / (flat || 1);
+  out.half = tilt + corner >= Math.PI / 2 ? Math.PI : Math.atan(Math.tan(corner) / flat) + 0.06;
+  out.pixel = (2 * Math.tan(halfV)) / viewportHeight;
+  return out;
 }

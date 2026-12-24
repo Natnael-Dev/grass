@@ -12,6 +12,7 @@ import {
   RGBAFormat,
   ShaderMaterial,
   Vector3,
+  Vector4,
   type IUniform,
   type ShaderMaterialParameters,
   type Texture,
@@ -30,6 +31,11 @@ export interface WorldUniforms {
   uSun: IUniform<Vector3>;
   uTime: IUniform<number>;
   uWind: IUniform<number>;
+  uSunLight: IUniform<Vector3>;
+  uSkyLight: IUniform<Vector3>;
+  uHazeFar: IUniform<Vector4>;
+  uHazeSun: IUniform<Vector4>;
+  uWet: IUniform<number>;
 }
 
 export function createWorldUniforms(field: Field): WorldUniforms {
@@ -60,6 +66,11 @@ export function createWorldUniforms(field: Field): WorldUniforms {
     uSun: { value: new Vector3(...SUN) },
     uTime: { value: 0 },
     uWind: { value: 1 },
+    uSunLight: { value: new Vector3() },
+    uSkyLight: { value: new Vector3() },
+    uHazeFar: { value: new Vector4() },
+    uHazeSun: { value: new Vector4() },
+    uWet: { value: 0 },
   };
 }
 

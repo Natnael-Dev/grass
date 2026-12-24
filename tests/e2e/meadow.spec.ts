@@ -104,19 +104,23 @@ test('stays inside its frame budget and leaks nothing while exploring', async ({
         return debug.state();
       });
     }, spots);
-  const seen = await visit([
+  // Pieces are uploaded when first seen, so only a second identical tour must add nothing.
+  const tour = [
     [0, 30, 0.4, 0],
     [0, 30, 3.5, 0],
     [-20, -30, 1.5, -1.3],
     [90, 40, 2, 0.1],
-  ]);
+    [-9, -22, -0.6, -0.18],
+    [-6, 14.5, 0.5, 0.02],
+  ];
+  const seen = await visit(tour);
   for (const s of seen) {
-    expect(s.calls).toBeLessThanOrEqual(40);
+    expect(s.calls).toBeLessThanOrEqual(75);
     expect(s.triangles).toBeLessThanOrEqual(1_500_000);
   }
-  const [last] = await visit([[-60, 20, 5, 0]]);
-  expect(last!.geometries).toBe(seen[0]!.geometries);
-  expect(last!.textures).toBe(seen[0]!.textures);
+  const again = await visit(tour);
+  expect(again.at(-1)!.geometries).toBe(seen.at(-1)!.geometries);
+  expect(again.at(-1)!.textures).toBe(seen.at(-1)!.textures);
 });
 
 test('survives a lost graphics context', async ({ page }) => {
