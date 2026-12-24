@@ -39,7 +39,9 @@ for (const file of files) {
 
 console.log('--------------------------------------------------');
 console.log(`Total bundle gzip: ${(totalGzipBytes / 1024).toFixed(2)} KB (budget: 500 KB)`);
-console.log(`Largest JS file (${maxJsFileName}): ${(maxJsGzipBytes / 1024).toFixed(2)} KB (budget: 300 KB)`);
+console.log(
+  `Largest JS file (${maxJsFileName}): ${(maxJsGzipBytes / 1024).toFixed(2)} KB (budget: 300 KB)`,
+);
 
 let failed = false;
 if (maxJsGzipBytes > MAX_JS_GZIP_BYTES) {
