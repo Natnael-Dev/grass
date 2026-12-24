@@ -1,4 +1,5 @@
 import { createApp, type App } from './app';
+import { capTier, lowerTier, rememberCeiling } from './core/fallback';
 import { pickTier, TIERS, type TierName } from './core/quality';
 import { Hud } from './ui/hud';
 import './ui/style.css';
@@ -19,7 +20,10 @@ async function main(): Promise<void> {
 
   // Probe on a spare canvas: a failed attempt would poison the real one.
   if (!document.createElement('canvas').getContext('webgl2')) {
-    hud.fail('This meadow needs WebGL 2, which this browser does not offer.', false);
+    hud.fail(
+      'This meadow needs WebGL 2, which this browser is not offering. If it worked before, close the browser fully and open it again.',
+      false,
+    );
     return;
   }
 
@@ -28,7 +32,19 @@ async function main(): Promise<void> {
   const name: TierName =
     asked && asked in TIERS
       ? (asked as TierName)
-      : pickTier(touch, navigator.hardwareConcurrency || 4, memory);
+      : capTier(pickTier(touch, navigator.hardwareConcurrency || 4, memory));
+
+  // A context that stays lost usually means this device cannot manage this tier.
+  const lower = asked ? null : lowerTier(name);
+  let retry = 0;
+  canvas.addEventListener('webglcontextlost', () => {
+    if (!lower) return;
+    retry = window.setTimeout(() => {
+      if (rememberCeiling(lower)) location.reload();
+    }, 4000);
+  });
+  canvas.addEventListener('webglcontextrestored', () => clearTimeout(retry));
+
   try {
     app = await createApp(canvas, hud, {
       tier: TIERS[name],
