@@ -197,12 +197,15 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
   };
   applyLoad();
 
+  // Kept here as well as in storage, which may be blocked or full.
+  let muted = remember.muted;
   const toggleMute = (): void => {
-    remember.muted = !remember.muted;
-    audio.setMuted(remember.muted);
-    hud.setMuted(remember.muted);
+    muted = !muted;
+    remember.muted = muted;
+    audio.setMuted(muted);
+    hud.setMuted(muted);
   };
-  hud.setMuted(remember.muted);
+  hud.setMuted(muted);
 
   let stroll: Stroll | null = options.stroll ? new Stroll() : null;
   let pendingYaw = 0;
@@ -370,6 +373,7 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
     zoom(by) {
       if (shooting) panels.zoomBy(-by / 1500);
     },
+    canLock: () => !shooting && !panels.reading,
   });
 
   const sound: SoundState = {
@@ -544,6 +548,7 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
     frame = 0;
   };
 
+  let lost = false;
   const listeners = new AbortController();
   const { signal } = listeners;
   const observer = new ResizeObserver(resize);
@@ -553,7 +558,7 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
     () => {
       audio.pause(document.hidden);
       if (document.hidden) stop();
-      else start();
+      else if (!lost) start();
     },
     { signal },
   );
@@ -564,6 +569,7 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
     'webglcontextlost',
     (e) => {
       e.preventDefault();
+      lost = true;
       stop();
       hud.fail('The graphics driver dropped the meadow. Trying to bring it back…', true);
     },
@@ -572,6 +578,7 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
   canvas.addEventListener(
     'webglcontextrestored',
     () => {
+      lost = false;
       bake();
       applyLoad();
       hud.recovered();

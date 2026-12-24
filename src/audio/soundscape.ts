@@ -46,7 +46,8 @@ export class Soundscape {
   unlock(): void {
     if (!this.ctx) this.build();
     // Not only 'suspended': iOS reports 'interrupted' after a phone call.
-    if (this.ctx && this.ctx.state !== 'running' && !document.hidden) void this.ctx.resume();
+    if (this.ctx && this.ctx.state !== 'running' && !document.hidden)
+      this.ctx.resume().catch(() => undefined);
   }
 
   setMuted(muted: boolean): void {
@@ -56,7 +57,7 @@ export class Soundscape {
 
   pause(paused: boolean): void {
     if (!this.ctx) return;
-    void (paused ? this.ctx.suspend() : this.ctx.resume());
+    (paused ? this.ctx.suspend() : this.ctx.resume()).catch(() => undefined);
   }
 
   update(dt: number, s: SoundState): void {

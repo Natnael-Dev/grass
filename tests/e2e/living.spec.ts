@@ -137,3 +137,27 @@ test('animals notice the visitor', async ({ page }) => {
   });
   expect(seen).toContain('deer');
 });
+
+test('keeps the cursor and the arrow keys for the camera panel', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('p');
+  await page.locator('canvas').click({ position: { x: 100, y: 100 } });
+  expect(await page.evaluate(() => document.pointerLockElement === null)).toBe(true);
+  const zoom = page.getByLabel('Zoom');
+  await zoom.fill('0.5');
+  await zoom.press('ArrowRight');
+  expect(Number(await zoom.inputValue())).toBeGreaterThan(0.5);
+});
+
+test('can still be muted when storage is blocked', async ({ page }) => {
+  await page.addInitScript(() => {
+    Storage.prototype.getItem = Storage.prototype.setItem = () => {
+      throw new Error('blocked');
+    };
+  });
+  await open(page);
+  const sound = page.locator('#sound');
+  const before = await sound.getAttribute('aria-pressed');
+  await page.keyboard.press('m');
+  await expect(sound).not.toHaveAttribute('aria-pressed', before ?? '');
+});

@@ -46,6 +46,8 @@ export interface InputHandlers {
   act(action: Action): void;
   /** Mouse wheel, positive toward the visitor. */
   zoom(by: number): void;
+  /** False while something on screen needs the cursor. */
+  canLock(): boolean;
 }
 
 const MOVE_KEYS: Record<string, readonly [number, number]> = {
@@ -124,6 +126,8 @@ export class Input {
   private readonly keyDown = (e: KeyboardEvent): void => {
     if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser shortcuts alone
     if (e.code in MOVE_KEYS || e.code.startsWith('Shift')) {
+      // A focused slider needs its own arrow keys.
+      if ((e.target as Element | null)?.tagName === 'INPUT') return;
       if (e.code.startsWith('Arrow')) e.preventDefault();
       this.held.add(e.code);
       this.refresh();
@@ -196,7 +200,7 @@ export class Input {
     this.gaze = null;
     if (!tapped) return;
     if (e.pointerType === 'mouse') {
-      if (document.pointerLockElement === this.surface) return;
+      if (document.pointerLockElement === this.surface || !this.on.canLock()) return;
       this.on.engage();
       // Refusal is fine: dragging still works.
       Promise.resolve(this.surface.requestPointerLock()).catch(() => undefined);
