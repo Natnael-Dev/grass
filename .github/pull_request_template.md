@@ -1,15 +1,9 @@
-## What / Why
+## What and why
 
-## Requirements covered (IDs)
-
-## How to test (commands + what to look at)
-
-## Evidence (paths in tracking/evidence/Mx/, screenshots, trace summary)
+## How to check it
 
 ## Checklist
 
-- [ ] atomic commits, conventional messages
-- [ ] lint, typecheck, unit, e2e green
-- [ ] docs/STATE.md, ARCHITECTURE.md, or ADR updated if behavior changed
-- [ ] human gate Gx approved (link/quote)
-- [ ] no TODO/FIXME without ADR
+- [ ] `npm run check` and `npm run test:e2e` pass
+- [ ] Looked at it in a browser, not only at the code
+- [ ] `docs/` still matches the behaviour
