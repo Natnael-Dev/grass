@@ -20,6 +20,7 @@ export interface SoundState {
 export type Cue = 'flush' | 'hop' | 'plop' | 'croak' | 'thump' | 'pick' | 'puff' | 'shutter';
 
 const NOISE_SECONDS = 5;
+const FADE_MS = 900;
 
 /** Everything you hear is synthesised from one noise buffer and a few sine sweeps. */
 export class Soundscape {
@@ -35,6 +36,7 @@ export class Soundscape {
   private steps = 0;
   private nextBird = 4;
   private level = { gust: 0.3, leaves: 0 };
+  private rest: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private muted: boolean) {}
 
@@ -44,6 +46,7 @@ export class Soundscape {
 
   /** Must be called from a user gesture. Safe to call repeatedly. */
   unlock(): void {
+    if (this.muted) return; // nothing to hear, so nothing to compute
     if (!this.ctx) this.build();
     // Not only 'suspended': iOS reports 'interrupted' after a phone call.
     if (this.ctx && this.ctx.state !== 'running' && !document.hidden)
@@ -52,11 +55,16 @@ export class Soundscape {
 
   setMuted(muted: boolean): void {
     this.muted = muted;
-    if (this.ctx) this.master.gain.setTargetAtTime(muted ? 0 : 0.8, this.ctx.currentTime, 0.15);
+    clearTimeout(this.rest);
+    this.unlock();
+    if (!this.ctx) return;
+    this.master.gain.setTargetAtTime(muted ? 0 : 0.8, this.ctx.currentTime, 0.15);
+    // Once it has faded out, stop synthesising altogether.
+    if (muted) this.rest = setTimeout(() => this.pause(true), FADE_MS);
   }
 
   pause(paused: boolean): void {
-    if (!this.ctx) return;
+    if (!this.ctx || (!paused && this.muted)) return;
     (paused ? this.ctx.suspend() : this.ctx.resume()).catch(() => undefined);
   }
 
@@ -161,6 +169,7 @@ export class Soundscape {
   }
 
   dispose(): void {
+    clearTimeout(this.rest);
     void this.ctx?.close();
     this.ctx = null;
   }
