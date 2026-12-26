@@ -82,7 +82,8 @@ export class Player {
     this.x = x;
     this.z = z;
     this.eyeY = eyeY;
-    this.vx = this.vz = this.speed = this.sway = this.crouch = 0;
+    this.vx = this.vz = this.speed = this.sway = this.crouch = this.lie = 0;
+    this.lying = false;
     this.ground = eyeY - STANDING_EYE;
   }
 

@@ -1,3 +1,4 @@
+import { clamp } from '../core/math';
 import type { Action } from '../player/input';
 import { ENTRIES, ENTRY_COUNT } from '../play/journal';
 import { byId } from './hud';
@@ -21,6 +22,9 @@ export class Panels {
   private readonly blur = byId<HTMLInputElement>('blur');
   private readonly abort = new AbortController();
   private asked = '';
+  /** Finer than the slider's steps, so that a trackpad's small moves add up. */
+  private level = 0;
+  private readonly lens: () => void;
 
   constructor(on: PanelHandlers) {
     const { signal } = this.abort;
@@ -35,9 +39,12 @@ export class Panels {
         button.blur(); // keep later key presses for walking
       });
     }
-    const lens = (): void => on.lens(Number(this.zoom.value), this.blur.checked);
-    listen(this.zoom, 'input', lens);
-    listen(this.blur, 'change', lens);
+    this.lens = () => on.lens(this.level, this.blur.checked);
+    listen(this.zoom, 'input', () => {
+      this.level = Number(this.zoom.value);
+      this.lens();
+    });
+    listen(this.blur, 'change', this.lens);
     listen(byId('shutter'), 'click', () => on.shutter());
   }
 
@@ -105,12 +112,14 @@ export class Panels {
   shoot(on: boolean): void {
     this.camera.hidden = !on;
     document.body.classList.toggle('shooting', on);
+    this.level = 0;
     this.zoom.value = '0';
   }
 
   zoomBy(by: number): void {
-    this.zoom.value = String(Number(this.zoom.value) + by);
-    this.zoom.dispatchEvent(new Event('input'));
+    this.level = clamp(this.level + by, 0, 1);
+    this.zoom.value = String(this.level);
+    this.lens();
   }
 
   dispose(): void {

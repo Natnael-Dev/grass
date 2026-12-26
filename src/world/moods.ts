@@ -117,7 +117,8 @@ export class Atmosphere {
   }
 
   toggleRain(): void {
-    if (this.raining) this.bow = RAINBOW_SECONDS;
+    // A shower called off before it really fell leaves no rainbow.
+    if (this.raining && this.rain > 0.4) this.bow = RAINBOW_SECONDS;
     this.raining = !this.raining;
   }
 
