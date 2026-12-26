@@ -106,6 +106,7 @@ export class Panels {
         return part;
       }),
     );
+    byId('pages').focus({ preventScroll: true });
   }
 
   /** Clears the screen for a photo and brings up the camera controls. */
