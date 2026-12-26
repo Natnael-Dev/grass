@@ -29,7 +29,7 @@ import { BENCH, SWING, bareAt, BRIDGE, buildField, heightAt, placeTrees } from '
 import { createWorldUniforms } from './world/material';
 import { Atmosphere, MOODS, type MoodName } from './world/moods';
 import { Places } from './world/places';
-import { Post } from './world/post';
+import { colorType, Post } from './world/post';
 import { bakeShadows } from './world/shadows';
 import { createSky } from './world/sky';
 import { SPECIES } from './world/species';
@@ -128,15 +128,13 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
     shared.uShadow.value = baked.target.depthTexture!;
     shared.uShadowMatrix.value.copy(baked.matrix);
   };
-  bake();
-  await breathe();
 
-  const grass = new Grass(shared, trail, tier.reach);
+  const grass = new Grass(shared, field, trail, tier.reach);
   const flora = new Flora(shared, field, spots, trail);
   await breathe();
   const forest = createForest(shared, multisampled);
   const dome = await createSky(shared, sky.sky);
-  const water = new Water(shared, sky.sky.uRain, tier.mirror);
+  const water = new Water(shared, sky.sky.uRain, tier.mirror, colorType(renderer));
   water.mesh.renderOrder = 7;
   const mirrored = new Set<Object3D>([mirrorGround, trees.group, places.group, forest, dome]);
   const air = new Air(shared);
@@ -175,21 +173,25 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
   let zoom = 0;
   let shooting = false;
   let ratioOverride = 0;
+  const focusLens = (): void => {
+    // Portrait phones would otherwise look through a keyhole.
+    const natural = FOV + 14 * clamp((1 - camera.aspect) * 2, 0, 1);
+    camera.fov = natural * Math.pow(0.24, zoom);
+    camera.updateProjectionMatrix();
+  };
+  let screenRatio = window.devicePixelRatio;
   const resize = (): void => {
+    screenRatio = window.devicePixelRatio;
     const width = canvas.clientWidth || 1;
     const height = canvas.clientHeight || 1;
-    const ratio =
-      ratioOverride || Math.min(window.devicePixelRatio, tier.maxPixelRatio) * load.load.resolution;
+    const ratio = ratioOverride || Math.min(screenRatio, tier.maxPixelRatio) * load.load.resolution;
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
     viewportHeight = canvas.height;
     post.resize(canvas.width, canvas.height);
     water.resize(canvas.width, canvas.height);
     camera.aspect = width / height;
-    // Portrait phones would otherwise look through a keyhole.
-    const natural = FOV + 14 * clamp((1 - camera.aspect) * 2, 0, 1);
-    camera.fov = natural * Math.pow(0.24, zoom);
-    camera.updateProjectionMatrix();
+    focusLens();
   };
   const applyLoad = (): void => {
     grass.setDensity(tier.density * load.load.density);
@@ -354,7 +356,7 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
     lens(to, blur) {
       zoom = to;
       post.setLens(shooting && blur);
-      resize();
+      focusLens();
     },
     shutter: savePhoto,
   });
@@ -413,6 +415,7 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
   let frame = 0;
   let last = 0;
   let frozen = false;
+  let resized = false;
   let work = 0;
   const workLog: number[] = [];
 
@@ -517,7 +520,7 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
     camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
     camera.updateMatrixWorld();
     viewOf(camera, viewportHeight, view);
-    grass.update(view);
+    grass.update(view, camera);
     flora.update(view);
     air.update(sky, view.pixel);
     bouquet.update(camera, Math.sin(time * 1.7) * 0.012 + player.sway * 1.2);
@@ -531,12 +534,15 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
     const raw = last ? (now - last) / 1000 : 1 / 60;
     last = now;
     const start = performance.now();
+    // Resizing wipes the canvas. After drawing, that would show as a black flash.
+    if (options.adaptive && load.sample(raw)) applyLoad();
+    else if (resized || screenRatio !== window.devicePixelRatio) resize();
+    resized = false;
     if (!frozen) step(Math.min(raw, 0.1));
     draw();
     work = performance.now() - start;
     if (workLog.length < 2000) workLog.push(work);
     hud.countFrame(raw);
-    if (options.adaptive && load.sample(raw)) applyLoad();
   };
   const start = (): void => {
     if (frame) return;
@@ -551,7 +557,7 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
   let lost = false;
   const listeners = new AbortController();
   const { signal } = listeners;
-  const observer = new ResizeObserver(resize);
+  const observer = new ResizeObserver(() => (resized = true));
   observer.observe(canvas);
   document.addEventListener(
     'visibilitychange',
@@ -587,8 +593,12 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
     { signal },
   );
 
-  // Compile everything behind the cover so the first steps do not stutter.
-  await renderer.compileAsync(scene, camera);
+  // Compile everything behind the cover, all at once so that the driver can share out the work.
+  trees.setDepthPass(true);
+  const forShadows = post.compile(scene, camera);
+  trees.setDepthPass(false);
+  await Promise.all([forShadows, post.compile(scene, camera)]);
+  bake();
   draw();
 
   return {

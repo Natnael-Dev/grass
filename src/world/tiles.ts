@@ -1,4 +1,73 @@
-import { Vector3, type PerspectiveCamera } from 'three';
+import { Box3, Vector3, type Frustum, type PerspectiveCamera } from 'three';
+import { FIELD_HALF, type Field } from './landscape';
+
+/** Tallest blade, which is also how far wind or a walker can lay one across its tile's edge. */
+const BLADE = 1.2;
+
+/** Knows how high and low the ground gets inside every tile, to cull against the real view. */
+export class TileHeights {
+  private readonly first: number;
+  private readonly side: number;
+  /** Lowest and highest ground of every tile. */
+  private readonly range: Float32Array;
+  private readonly box = new Box3();
+
+  constructor(
+    { size, data }: Field,
+    private readonly tile: number,
+  ) {
+    this.first = Math.floor(-FIELD_HALF / tile);
+    this.side = Math.ceil(FIELD_HALF / tile) - this.first;
+    this.range = new Float32Array(this.side * this.side * 2);
+    for (let k = 0; k < this.range.length; k += 2) {
+      this.range[k] = Infinity;
+      this.range[k + 1] = -Infinity;
+    }
+    const cell = (FIELD_HALF * 2) / size;
+    const tileOf = (texel: number): number =>
+      Math.min(
+        this.side - 1,
+        Math.max(0, Math.floor((texel * cell - FIELD_HALF) / tile) - this.first),
+      );
+    // Texels blend into each other, so each also counts for the tile next door.
+    const from = Int32Array.from({ length: size }, (_, texel) => tileOf(texel - 0.5));
+    const to = Int32Array.from({ length: size }, (_, texel) => tileOf(texel + 1.5));
+    for (let j = 0; j < size; j++) {
+      for (let i = 0; i < size; i++) {
+        const y = data[(j * size + i) * 4]!;
+        for (let tj = from[j]!; tj <= to[j]!; tj++) {
+          for (let ti = from[i]!; ti <= to[i]!; ti++) {
+            const k = (tj * this.side + ti) * 2;
+            if (y < this.range[k]!) this.range[k] = y;
+            if (y > this.range[k + 1]!) this.range[k + 1] = y;
+          }
+        }
+      }
+    }
+  }
+
+  /** Keeps only the tiles in sight, in place. Beyond the baked field, where heights are unknown, it keeps all. */
+  cull(tiles: Float32Array, count: number, frustum: Frustum): number {
+    const { tile, first, side, range, box } = this;
+    let kept = 0;
+    for (let n = 0; n < count; n++) {
+      const x = tiles[n * 2]!;
+      const z = tiles[n * 2 + 1]!;
+      const i = Math.round(x / tile) - first;
+      const j = Math.round(z / tile) - first;
+      if (i >= 0 && j >= 0 && i < side && j < side) {
+        const k = (j * side + i) * 2;
+        box.min.set(x - BLADE, range[k]! - 0.1, z - BLADE);
+        box.max.set(x + tile + BLADE, range[k + 1]! + BLADE, z + tile + BLADE);
+        if (!frustum.intersectsBox(box)) continue;
+      }
+      tiles[kept * 2] = x;
+      tiles[kept * 2 + 1] = z;
+      kept++;
+    }
+    return kept;
+  }
+}
 
 /** A band of grass tiles between two distances from the viewer. */
 export interface Band {

@@ -7,9 +7,9 @@ float shadowSoft(vec3 p) {
   float s = 0.0;
   for (int i = 0; i < 4; i++) {
     vec2 o = vec2(i & 1, i >> 1) - 0.5;
-    s += shadowAt(p + vec3(o.x, 0.0, o.y) * 0.22);
+    s += solidShadowAt(p + vec3(o.x, 0.0, o.y) * 0.22);
   }
-  return s * 0.25;
+  return s * 0.25 * cloudShade(p.xz);
 }
 
 float earthHeight(vec2 xz) {
@@ -47,8 +47,9 @@ void main() {
   if (bare > 0.01) {
     float e = 0.035;
     float h = earthHeight(xz);
-    vec2 slope = vec2(earthHeight(xz + vec2(e, 0.0)) - h, earthHeight(xz + vec2(0.0, e)) - h) / e;
     float detail = 1.0 - smoothstep(12.0, 50.0, dist);
+    vec2 slope = vec2(0.0);
+    if (detail > 0.0) slope = vec2(earthHeight(xz + vec2(e, 0.0)) - h, earthHeight(xz + vec2(0.0, e)) - h) / e;
     vec3 en = normalize(n - vec3(slope.x, 0.0, slope.y) * 0.09 * detail);
     vec3 earth = mix(vec3(0.050, 0.036, 0.024), vec3(0.165, 0.120, 0.082), smoothstep(0.3, 0.85, h));
     earth *= 1.0 - 0.5 * max(uWet, smoothstep(POND_LEVEL + 0.35, POND_LEVEL + 0.05, vWorld.y) * step(length(xz - vec2(-8.0, -32.0)), 26.0));

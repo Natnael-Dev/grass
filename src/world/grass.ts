@@ -1,21 +1,25 @@
 import {
   BufferAttribute,
   DoubleSide,
+  Frustum,
   Group,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
+  Matrix4,
   Mesh,
   Vector2,
   Vector4,
   DynamicDrawUsage,
+  type PerspectiveCamera,
   type ShaderMaterial,
 } from 'three';
 import { mulberry32 } from '../core/random';
 import { TRAIL_LENGTH, type Trail } from '../player/trail';
+import type { Field } from './landscape';
 import { worldMaterial, type WorldUniforms } from './material';
 import fragmentShader from './shaders/grass.frag.glsl?raw';
 import vertexShader from './shaders/grass.vert.glsl?raw';
-import { collectTiles, type Band, type View } from './tiles';
+import { collectTiles, TileHeights, type Band, type View } from './tiles';
 
 interface BandSpec extends Band {
   /** Blades per square metre at full density. */
@@ -87,13 +91,17 @@ export class Grass {
   private readonly layers: {
     spec: BandSpec;
     band: Band;
+    heights: TileHeights;
+    mesh: Mesh;
     geometry: InstancedBufferGeometry;
     material: ShaderMaterial;
     tiles: InstancedBufferAttribute;
   }[] = [];
   private readonly pixel = { value: 0.001 };
+  private readonly frustum = new Frustum();
+  private readonly clip = new Matrix4();
 
-  constructor(shared: WorldUniforms, trail: Trail, reach: number) {
+  constructor(shared: WorldUniforms, field: Field, trail: Trail, reach: number) {
     BANDS.forEach((spec, i) => {
       const band: Band = { tile: spec.tile, near: spec.near * reach, far: spec.far * reach };
       const geometry = createTileGeometry(spec, 100 + i);
@@ -114,7 +122,8 @@ export class Grass {
       mesh.renderOrder = i;
       this.group.add(mesh);
       const tiles = geometry.getAttribute('aTile') as InstancedBufferAttribute;
-      this.layers.push({ spec, band, geometry, material, tiles });
+      const heights = new TileHeights(field, spec.tile);
+      this.layers.push({ spec, band, heights, mesh, geometry, material, tiles });
     });
   }
 
@@ -127,18 +136,25 @@ export class Grass {
     }
   }
 
-  update(view: View): void {
+  update(view: View, camera: PerspectiveCamera): void {
     this.pixel.value = view.pixel;
-    for (const { band, geometry, tiles } of this.layers) {
-      geometry.instanceCount = collectTiles(
+    this.frustum.setFromProjectionMatrix(
+      this.clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    );
+    for (const { band, heights, mesh, geometry, tiles } of this.layers) {
+      const out = tiles.array as Float32Array;
+      const around = collectTiles(
         band,
         view.x,
         view.z,
         view.forwardX,
         view.forwardZ,
         view.half,
-        tiles.array as Float32Array,
+        out,
       );
+      const count = heights.cull(out, around, this.frustum);
+      geometry.instanceCount = count;
+      mesh.visible = count > 0;
       tiles.needsUpdate = true;
     }
   }

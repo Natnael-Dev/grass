@@ -66,6 +66,9 @@ const STEPS: readonly Load[] = [
 const WINDOW_S = 1.5;
 const SLOW_MS = 1000 / 50;
 const FAST_MS = 1000 / 58;
+/** Slower than this, single steps would take too long to help. */
+const CRAWLING_MS = 1000 / 25;
+const STALL_S = 0.25;
 
 /**
  * Steps rendering cost down when frames are slow and back up when they have been fast for a while.
@@ -78,6 +81,7 @@ export class AdaptiveLoad {
   private calm = 0;
   private patience = 4;
   private raised = false;
+  private stalls = 0;
 
   get load(): Load {
     return STEPS[this.step]!;
@@ -85,7 +89,9 @@ export class AdaptiveLoad {
 
   /** Feed one frame's duration in seconds. Returns true when `load` changed. */
   sample(dt: number): boolean {
-    if (dt > 0.25) return false; // tab switch or stall, not rendering cost
+    // One long frame is a tab switch or a stall. Several in a row are a device that cannot keep up.
+    this.stalls = dt > STALL_S ? this.stalls + 1 : 0;
+    if (this.stalls === 1 || this.stalls === 2) return false;
     this.elapsed += dt;
     this.frames++;
     if (this.elapsed < WINDOW_S) return false;
@@ -95,7 +101,7 @@ export class AdaptiveLoad {
     if (ms > SLOW_MS && this.step < STEPS.length - 1) {
       if (this.raised) this.patience = Math.min(64, this.patience * 2);
       this.raised = false;
-      this.step++;
+      this.step = Math.min(STEPS.length - 1, this.step + (ms > CRAWLING_MS ? 2 : 1));
       this.calm = 0;
       return true;
     }

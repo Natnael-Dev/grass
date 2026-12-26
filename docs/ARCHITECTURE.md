@@ -26,7 +26,8 @@ scripts/             cloud bake, size check, performance measurement
 ## Frame
 
 1. Move the player, decay the footprints, update sound.
-2. Pick visible grass tiles on the CPU (three small loops, no allocation).
+2. Pick visible grass tiles on the CPU (three small loops, no allocation), using the height of the ground in
+   each tile and the real view. The vertex shader then drops single blades outside the picture early.
 3. Draw the scene into a multisampled HDR target. Sky pixels write alpha 0, everything else 1.
 4. If the sun is roughly ahead, smear that alpha mask away from the sun at a third of the resolution.
 5. Combine, tone map and grade to the canvas.
@@ -43,12 +44,15 @@ scripts/             cloud bake, size check, performance measurement
   `texelFetch` and compared in our own code: the built-in shadow sampler, read from a vertex shader,
   crashed Direct3D on an AMD Radeon 780M. If you ever
   move the sun, this is the part to rethink. Leaves sway but their shadows do not.
+- **Shaders are compiled for their real target.** A three.js program depends on whether it draws to the canvas or
+  to a render target, so `Post.compile` binds the right one first. Otherwise everything compiles twice.
+- **Silence costs nothing.** While muted, the audio context is suspended or never made.
 - **Clouds are an image.** `npm run bake:clouds` ray-marches them into `public/clouds.webp` (light on top,
   coverage below). Their shade on the ground is a separate drifting noise, not a projection of them.
 - **`landscape.ts` is the single source of the ground.** The mesh, the grass (through a field texture),
   the player and the tests all use the same height function.
 - **Quality** starts from a tier chosen by device hints, then `AdaptiveLoad` trims resolution and blade
-  count when frames are slow. A failed step up doubles the wait before the next one. If the graphics context is lost and does not
+  count when frames are slow, two steps at a time when they are very slow. A failed step up doubles the wait before the next one. If the graphics context is lost and does not
   come back, the page reloads one tier lower and remembers that for a week (`core/fallback.ts`).
 
 ## Debugging

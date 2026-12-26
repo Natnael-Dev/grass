@@ -3,7 +3,6 @@ import {
   BufferAttribute,
   BufferGeometry,
   Frustum,
-  HalfFloatType,
   Matrix4,
   Mesh,
   PerspectiveCamera,
@@ -13,6 +12,7 @@ import {
   type IUniform,
   type Object3D,
   type Scene,
+  type TextureDataType,
   type WebGLRenderer,
 } from 'three';
 import { POND } from './landscape';
@@ -44,8 +44,9 @@ export class Water {
     private readonly shared: WorldUniforms,
     rain: IUniform<number>,
     private readonly scale: number,
+    type: TextureDataType,
   ) {
-    this.target = new WebGLRenderTarget(1, 1, { type: HalfFloatType });
+    this.target = new WebGLRenderTarget(1, 1, { type });
     const { x0, x1, z0, z1 } = EDGE;
     const y = POND.level;
     const geometry = new BufferGeometry();
