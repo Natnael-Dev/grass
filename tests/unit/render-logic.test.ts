@@ -130,6 +130,9 @@ it('picks a tier from the device', () => {
   expect(pickTier(false, 8, 8)).toBe('high');
   expect(pickTier(true, 8, 8)).toBe('medium');
   expect(pickTier(true, 4, 2)).toBe('low');
+  expect(pickTier(true, 8, 4)).toBe('low'); // a budget phone, such as a Galaxy M12
+  expect(pickTier(false, 4, 2)).toBe('low');
+  expect(pickTier(false, 8, 4)).toBe('high');
 });
 
 it('builds noise that is deterministic, centred and tileable', () => {

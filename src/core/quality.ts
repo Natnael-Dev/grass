@@ -44,7 +44,8 @@ export const TIERS: Record<TierName, Tier> = {
 };
 
 export function pickTier(coarsePointer: boolean, cores: number, memoryGb: number): TierName {
-  if (cores <= 4 && memoryGb <= 2) return 'low';
+  // Budget phones often have eight cores too; it is their memory that gives them away.
+  if (coarsePointer ? memoryGb <= 4 : cores <= 4 && memoryGb <= 2) return 'low';
   return coarsePointer || cores <= 4 ? 'medium' : 'high';
 }
 
