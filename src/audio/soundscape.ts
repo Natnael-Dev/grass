@@ -47,6 +47,7 @@ export class Soundscape {
   /** Must be called from a user gesture. Safe to call repeatedly. */
   unlock(): void {
     if (this.muted) return; // nothing to hear, so nothing to compute
+    if (!('AudioContext' in window)) return; // some browsers have none; the meadow is fine in silence
     if (!this.ctx) this.build();
     // Not only 'suspended': iOS reports 'interrupted' after a phone call.
     if (this.ctx && this.ctx.state !== 'running' && !document.hidden)

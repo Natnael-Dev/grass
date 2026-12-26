@@ -128,6 +128,8 @@ export class Input {
     if (e.code in MOVE_KEYS || e.code.startsWith('Shift')) {
       // A focused slider needs its own arrow keys.
       if ((e.target as Element | null)?.tagName === 'INPUT') return;
+      // So does the open journal, to scroll.
+      if (e.code.startsWith('Arrow') && (e.target as Element | null)?.id === 'pages') return;
       if (e.code.startsWith('Arrow')) e.preventDefault();
       this.held.add(e.code);
       this.refresh();
@@ -141,6 +143,8 @@ export class Input {
   };
 
   private readonly keyUp = (e: KeyboardEvent): void => {
+    // While Command is down, macOS never reports other keys being let go.
+    if (e.code.startsWith('Meta')) this.held.clear();
     this.held.delete(e.code);
     this.refresh();
   };
