@@ -20,9 +20,13 @@ void main() {
 
   // Bands hand over blade by blade, so there is no visible ring.
   float edge = dist * (1.0 + (aRand.w - 0.5) * 0.36);
-  vec3 meadow = meadowAt(xz);
   float bare = field.w;
   bool gone = edge < uBand.x || edge > uBand.y || aRand.z < bare * 1.3 - 0.06;
+  // Much of a tile lies outside the picture. Blades reach 1.3 m at most from this point, so drop
+  // the ones that cannot show before the costly part.
+  vec4 seen = projectionMatrix * viewMatrix * vec4(root + vec3(0.0, 0.5, 0.0), 1.0);
+  vec2 slope = vec2(projectionMatrix[0][0], projectionMatrix[1][1]);
+  gone = gone || any(greaterThan(abs(seen.xy) - seen.w, 1.3 * sqrt(slope * slope + 1.0)));
   if (gone) {
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     vColor = vec3(0.0);
@@ -30,6 +34,7 @@ void main() {
     return;
   }
 
+  vec3 meadow = meadowAt(xz);
   float t = aShape.x;
   float isStem = step(1.0 - mix(0.06, 0.55, meadow.z), aRand.y);
   float tall = meadow.y * mix(0.2, 0.42, aRand.x) * (1.0 - 0.55 * bare);

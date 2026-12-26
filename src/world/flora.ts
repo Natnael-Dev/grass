@@ -248,7 +248,7 @@ export class Flora {
 
   private choose(view: View): void {
     this.near.forEach((layer, k) => {
-      layer.geometry.instanceCount = this.fill(layer, k, 0, view);
+      this.show(layer, this.fill(layer, k, 0, view));
     });
     let count = 0;
     kinds.forEach((k, i) => {
@@ -257,7 +257,8 @@ export class Flora {
       count = this.fill(this.far, i, count, view);
       (this.kind.array as Float32Array).fill(blooms.indexOf(k), from, count);
     });
-    this.far.geometry.instanceCount = count;
+    this.show(this.far, count);
+    if (!count) return;
     this.kind.clearUpdateRanges();
     this.kind.addUpdateRange(0, count);
     this.kind.needsUpdate = true;
@@ -300,10 +301,16 @@ export class Flora {
         for (let c = 0; c < STRIDE; c++) out[to + c] = data[from + c]!;
       }
     }
+    return count;
+  }
+
+  private show(layer: Layer, count: number): void {
+    layer.geometry.instanceCount = count;
+    layer.mesh.visible = count > 0;
+    if (!count) return; // WebGL reads an empty range as "all of it"
     layer.spots.clearUpdateRanges();
     layer.spots.addUpdateRange(0, count * STRIDE);
     layer.spots.needsUpdate = true;
-    return count;
   }
 
   /** The closest standing plant within `radius`, optionally only some kinds. */

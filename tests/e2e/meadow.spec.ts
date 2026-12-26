@@ -66,6 +66,27 @@ test('strolls by itself, then hands over to the keyboard', async ({ page }) => {
   await expect(page.locator('#fps')).toBeHidden();
 });
 
+test('stops walking after a Command shortcut swallows the key release', async ({ page }) => {
+  await open(page);
+  await page.keyboard.down('w');
+  await expect
+    .poll(() => page.evaluate(() => window.__grass!.debug.player.speed))
+    .toBeGreaterThan(1);
+  await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keyup', { code: 'MetaLeft' })));
+  await expect
+    .poll(() => page.evaluate(() => window.__grass!.debug.player.speed))
+    .toBeLessThan(0.1);
+});
+
+test('walks in silence where there is no audio', async ({ page }) => {
+  await page.addInitScript(() => Reflect.deleteProperty(window, 'AudioContext'));
+  const problems = await open(page);
+  await page.keyboard.press('w');
+  await page.locator('#sound').click();
+  await page.locator('#sound').click();
+  expect(problems).toEqual([]);
+});
+
 test('looks by dragging and captures the mouse on click', async ({ page }) => {
   await open(page);
   const { yaw } = await state(page);

@@ -14,8 +14,10 @@ import {
   Vector3,
   WebGLRenderTarget,
   type IUniform,
+  type Object3D,
   type PerspectiveCamera,
   type Scene,
+  type TextureDataType,
   type WebGLRenderer,
 } from 'three';
 import { clamp, smoothstep } from '../core/math';
@@ -26,6 +28,10 @@ import vertexShader from './shaders/screen.vert.glsl?raw';
 import shaftsFragment from './shaders/shafts.frag.glsl?raw';
 
 const SHAFT_SCALE = 1 / 3;
+
+/** Half floats where they can be drawn to, bytes elsewhere. */
+export const colorType = (renderer: WebGLRenderer): TextureDataType =>
+  renderer.extensions.has('EXT_color_buffer_float') ? HalfFloatType : UnsignedByteType;
 
 /** Scene to HDR target, light shafts at a third of the size, then grade to the canvas. */
 export class Post {
@@ -52,10 +58,9 @@ export class Post {
     private readonly toSun: Vector3,
     shaftTint: Vector3,
   ) {
-    const type = renderer.extensions.has('EXT_color_buffer_float')
-      ? HalfFloatType
-      : UnsignedByteType;
-    this.scene = new WebGLRenderTarget(1, 1, { type, samples });
+    const type = colorType(renderer);
+    // Only the camera's blur ever reads the depth, so do not pay for resolving it.
+    this.scene = new WebGLRenderTarget(1, 1, { type, samples, resolveDepthBuffer: false });
     const small = (): WebGLRenderTarget =>
       new WebGLRenderTarget(1, 1, {
         type,
@@ -129,6 +134,7 @@ export class Post {
     const { width, height } = this.scene;
     this.scene.dispose();
     this.scene.depthTexture?.dispose();
+    this.scene.resolveDepthBuffer = on;
     this.scene.depthTexture = on ? new DepthTexture(width, height, UnsignedIntType) : null;
     this.blurred?.dispose();
     this.blurred = on
@@ -136,6 +142,30 @@ export class Post {
       : null;
     this.focus.uniforms.uDepth!.value = this.scene.depthTexture;
     this.grade.uniforms.uScene!.value = (this.blurred ?? this.scene).texture;
+  }
+
+  /** Hands part of the world's shaders to the driver, which compiles them while loading goes on. */
+  submit(part: Object3D, world: Scene, camera: PerspectiveCamera): void {
+    this.renderer.setRenderTarget(this.scene);
+    this.renderer.compile(part, camera, world);
+    this.renderer.setRenderTarget(null);
+    this.renderer.getContext().flush();
+  }
+
+  /** Compiles the world and every pass for the targets they will really be drawn to. */
+  async compile(world: Scene, camera: PerspectiveCamera): Promise<void> {
+    const r = this.renderer;
+    // A program belongs to its kind of target: compiled for the canvas, it would be thrown away.
+    r.setRenderTarget(this.scene);
+    const jobs: Promise<unknown>[] = [r.compileAsync(world, camera)];
+    for (const material of [this.mask, this.radial]) {
+      this.quad.material = material;
+      jobs.push(r.compileAsync(this.quad, this.camera));
+    }
+    r.setRenderTarget(null);
+    this.quad.material = this.grade;
+    jobs.push(r.compileAsync(this.quad, this.camera));
+    await Promise.all(jobs);
   }
 
   render(world: Scene, camera: PerspectiveCamera, exposure: number, saturation: number): void {

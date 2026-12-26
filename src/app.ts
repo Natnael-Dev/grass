@@ -1,10 +1,12 @@
 import {
+  BufferAttribute,
+  BufferGeometry,
+  Mesh,
   PerspectiveCamera,
   Scene,
   Texture,
   Vector3,
   WebGLRenderer,
-  type Mesh,
   type Object3D,
   type WebGLRenderTarget,
 } from 'three';
@@ -24,15 +26,16 @@ import { Air } from './world/air';
 import { Flora, type Plant } from './world/flora';
 import { createForest } from './world/forest';
 import { Grass } from './world/grass';
-import { createGround } from './world/ground';
-import { BENCH, SWING, bareAt, BRIDGE, buildField, heightAt, placeTrees } from './world/landscape';
-import { createWorldUniforms } from './world/material';
+import { createGround, groundMaterial } from './world/ground';
+import { BENCH, SWING, bareAt, BRIDGE, heightAt, placeTrees } from './world/landscape';
+import { createWorldUniforms, fillWorldUniforms } from './world/material';
 import { Atmosphere, MOODS, type MoodName } from './world/moods';
 import { Places } from './world/places';
-import { Post } from './world/post';
+import { colorType, Post } from './world/post';
 import { bakeShadows } from './world/shadows';
 import { createSky } from './world/sky';
 import { SPECIES } from './world/species';
+import { startSurveys } from './world/surveyor';
 import { viewOf, type View } from './world/tiles';
 import { Trees } from './world/trees';
 import { Water } from './world/water';
@@ -88,28 +91,77 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
   });
   renderer.info.autoReset = false;
 
-  const field = buildField(512);
+  const survey = startSurveys([
+    'field',
+    'ground',
+    'noise',
+    ...(tier.mirror > 0 ? (['mirror'] as const) : []),
+  ]);
   const spots = placeTrees();
-  const shared = createWorldUniforms(field);
+  const shared = createWorldUniforms();
   const sky = new Atmosphere(shared);
-  await breathe();
-
   const scene = new Scene();
   scene.matrixAutoUpdate = false;
   const camera = new PerspectiveCamera(FOV, 1, 0.06, 700);
+  const post = new Post(renderer, tier.samples, shared.uSun.value, sky.shafts);
+
+  // Compiling shaders takes a phone as long as building the world. So each part is submitted as
+  // soon as it exists, and the slow work that no shader has to wait for comes last.
+  const submit = (part: Object3D): Promise<void> => {
+    post.submit(part, scene, camera);
+    return breathe();
+  };
+  const soil = groundMaterial(shared);
+  const mirrorSoil = tier.mirror > 0 ? groundMaterial(shared, true) : null;
+  // Stands in for the ground. A program also depends on which of these two its mesh has.
+  const corner = new BufferAttribute(new Float32Array(3), 3);
+  const patch = new BufferGeometry();
+  patch.setAttribute('position', corner).setAttribute('normal', corner);
+  for (const m of [soil, mirrorSoil]) if (m) await submit(new Mesh(patch, m));
+  const domeReady = createSky(shared, sky.sky);
+  domeReady.catch(() => undefined); // reported where it is awaited
+  const multisampled = tier.samples > 0;
+  const trees = new Trees(shared, spots, multisampled);
+  await submit(trees.group);
+  trees.setDepthPass(true);
+  await submit(trees.group);
+  trees.setDepthPass(false);
+  const water = new Water(shared, sky.sky.uRain, tier.mirror, colorType(renderer));
+  water.mesh.renderOrder = 7;
+  await submit(water.mesh);
+  const air = new Air(shared);
+  await submit(air.group);
+  const kite = new Kite(shared);
+  await submit(kite.group);
+  const bouquet = new Bouquet(shared);
+  await submit(bouquet.mesh);
+  const forest = createForest(shared, multisampled);
+  await submit(forest);
+  const dome = await domeReady;
+  await submit(dome);
+
+  const field = await survey('field');
   const places = new Places(shared, field, spots);
+  await submit(places.group);
   const player = new Player(spots, places.obstacles);
   player.headBob = options.headBob;
   player.place(0.5, 32, 0.36, -0.03);
   const trail = new Trail();
-  const multisampled = tier.samples > 0;
+  const grass = new Grass(shared, field, trail, tier.reach);
+  await submit(grass.group);
+  const flora = new Flora(shared, field, spots, trail);
+  await submit(flora.group);
 
-  const ground = createGround(shared);
+  const ground = createGround(soil, await survey('ground'));
   await breathe();
-  const trees = new Trees(shared, spots, multisampled);
-  const mirrorGround = createGround(shared, true);
-  mirrorGround.visible = false;
-  scene.add(ground, mirrorGround, trees.group, places.group);
+  scene.add(ground, trees.group, places.group);
+  const mirrored = new Set<Object3D>([trees.group, places.group, forest, dome]);
+  if (mirrorSoil) {
+    const mirrorGround = createGround(mirrorSoil, await survey('mirror'), true);
+    mirrorGround.visible = false;
+    scene.add(mirrorGround);
+    mirrored.add(mirrorGround);
+  }
   const solid = new Set<Object3D>([ground, trees.group, places.group]);
   await breathe();
 
@@ -128,20 +180,7 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
     shared.uShadow.value = baked.target.depthTexture!;
     shared.uShadowMatrix.value.copy(baked.matrix);
   };
-  bake();
-  await breathe();
 
-  const grass = new Grass(shared, trail, tier.reach);
-  const flora = new Flora(shared, field, spots, trail);
-  await breathe();
-  const forest = createForest(shared, multisampled);
-  const dome = await createSky(shared, sky.sky);
-  const water = new Water(shared, sky.sky.uRain, tier.mirror);
-  water.mesh.renderOrder = 7;
-  const mirrored = new Set<Object3D>([mirrorGround, trees.group, places.group, forest, dome]);
-  const air = new Air(shared);
-  const kite = new Kite(shared);
-  const bouquet = new Bouquet(shared);
   const audio = new Soundscape(remember.muted);
   const journal = new Journal((entry) => panels.note(`${entry.name}, added to your journal`));
   const cueAt = (cue: Parameters<Soundscape['cue']>[0], x: number, z: number): void => {
@@ -166,7 +205,9 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
     bouquet.mesh,
     wildlife.group,
   );
-  const post = new Post(renderer, tier.samples, shared.uSun.value, sky.shafts);
+  await submit(wildlife.group);
+  fillWorldUniforms(shared, field, await survey('noise'));
+  await breathe();
 
   const load = new AdaptiveLoad();
   let viewportHeight = 1;
@@ -175,21 +216,25 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
   let zoom = 0;
   let shooting = false;
   let ratioOverride = 0;
+  const focusLens = (): void => {
+    // Portrait phones would otherwise look through a keyhole.
+    const natural = FOV + 14 * clamp((1 - camera.aspect) * 2, 0, 1);
+    camera.fov = natural * Math.pow(0.24, zoom);
+    camera.updateProjectionMatrix();
+  };
+  let screenRatio = window.devicePixelRatio;
   const resize = (): void => {
+    screenRatio = window.devicePixelRatio;
     const width = canvas.clientWidth || 1;
     const height = canvas.clientHeight || 1;
-    const ratio =
-      ratioOverride || Math.min(window.devicePixelRatio, tier.maxPixelRatio) * load.load.resolution;
+    const ratio = ratioOverride || Math.min(screenRatio, tier.maxPixelRatio) * load.load.resolution;
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
     viewportHeight = canvas.height;
     post.resize(canvas.width, canvas.height);
     water.resize(canvas.width, canvas.height);
     camera.aspect = width / height;
-    // Portrait phones would otherwise look through a keyhole.
-    const natural = FOV + 14 * clamp((1 - camera.aspect) * 2, 0, 1);
-    camera.fov = natural * Math.pow(0.24, zoom);
-    camera.updateProjectionMatrix();
+    focusLens();
   };
   const applyLoad = (): void => {
     grass.setDensity(tier.density * load.load.density);
@@ -354,7 +399,7 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
     lens(to, blur) {
       zoom = to;
       post.setLens(shooting && blur);
-      resize();
+      focusLens();
     },
     shutter: savePhoto,
   });
@@ -413,6 +458,7 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
   let frame = 0;
   let last = 0;
   let frozen = false;
+  let resized = false;
   let work = 0;
   const workLog: number[] = [];
 
@@ -517,7 +563,7 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
     camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
     camera.updateMatrixWorld();
     viewOf(camera, viewportHeight, view);
-    grass.update(view);
+    grass.update(view, camera);
     flora.update(view);
     air.update(sky, view.pixel);
     bouquet.update(camera, Math.sin(time * 1.7) * 0.012 + player.sway * 1.2);
@@ -531,12 +577,15 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
     const raw = last ? (now - last) / 1000 : 1 / 60;
     last = now;
     const start = performance.now();
+    // Resizing wipes the canvas. After drawing, that would show as a black flash.
+    if (options.adaptive && load.sample(raw)) applyLoad();
+    else if (resized || screenRatio !== window.devicePixelRatio) resize();
+    resized = false;
     if (!frozen) step(Math.min(raw, 0.1));
     draw();
     work = performance.now() - start;
     if (workLog.length < 2000) workLog.push(work);
     hud.countFrame(raw);
-    if (options.adaptive && load.sample(raw)) applyLoad();
   };
   const start = (): void => {
     if (frame) return;
@@ -551,7 +600,7 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
   let lost = false;
   const listeners = new AbortController();
   const { signal } = listeners;
-  const observer = new ResizeObserver(resize);
+  const observer = new ResizeObserver(() => (resized = true));
   observer.observe(canvas);
   document.addEventListener(
     'visibilitychange',
@@ -587,8 +636,12 @@ export async function createApp(canvas: HTMLCanvasElement, hud: Hud, options: Ap
     { signal },
   );
 
-  // Compile everything behind the cover so the first steps do not stutter.
-  await renderer.compileAsync(scene, camera);
+  // Most of it is under way by now; this waits for the rest behind the cover.
+  trees.setDepthPass(true);
+  const forShadows = post.compile(scene, camera);
+  trees.setDepthPass(false);
+  await Promise.all([forShadows, post.compile(scene, camera)]);
+  bake();
   draw();
 
   return {

@@ -1,9 +1,11 @@
+import { Frustum, Matrix4, PerspectiveCamera } from 'three';
 import { describe, expect, it } from 'vitest';
 import { buildNoiseTexture, noise2 } from '../../src/core/noise';
 import { AdaptiveLoad, pickTier } from '../../src/core/quality';
-import { collectTiles } from '../../src/world/tiles';
-import { warp } from '../../src/world/ground';
-import { WORLD_HALF } from '../../src/world/landscape';
+import { collectTiles, TileHeights } from '../../src/world/tiles';
+import { warp } from '../../src/world/survey';
+import { startSurveys } from '../../src/world/surveyor';
+import { buildField, heightAt, WORLD_HALF } from '../../src/world/landscape';
 
 describe('collectTiles', () => {
   const band = { tile: 4, near: 0, far: 14 };
@@ -36,6 +38,57 @@ describe('collectTiles', () => {
   });
 });
 
+describe('TileHeights', () => {
+  const heights = new TileHeights(buildField(512), 8);
+  const camera = new PerspectiveCamera(60, 16 / 9, 0.05, 1000);
+  const look = (yaw: number, pitch: number): { frustum: Frustum; tiles: string[] } => {
+    camera.position.set(0.5, heightAt(0.5, 32) + 1.65, 32);
+    camera.rotation.set(pitch, yaw, 0, 'YXZ');
+    camera.updateMatrixWorld();
+    const frustum = new Frustum().setFromProjectionMatrix(
+      new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    );
+    const out = new Float32Array(800);
+    const n = collectTiles({ tile: 8, near: 0, far: 42 }, 0.5, 32, 0, -1, Math.PI, out);
+    const kept = heights.cull(out, n, frustum);
+    return {
+      frustum,
+      tiles: Array.from({ length: kept }, (_, i) => `${out[i * 2]},${out[i * 2 + 1]}`),
+    };
+  };
+
+  it('keeps every tile with ground in the picture', () => {
+    for (const [yaw, pitch] of [
+      [0, 0],
+      [2, -0.4],
+      [4, -1.3],
+      [5.5, 0.5],
+    ] as const) {
+      const { frustum, tiles } = look(yaw, pitch);
+      const p = camera.position.clone();
+      for (let i = 0; i < 3000; i++) {
+        const a = i * 2.39996;
+        const r = 41 * Math.sqrt(i / 3000);
+        p.set(0.5 + Math.cos(a) * r, 0, 32 + Math.sin(a) * r);
+        p.y = heightAt(p.x, p.z);
+        if (!frustum.containsPoint(p)) continue;
+        expect(tiles).toContain(`${Math.floor(p.x / 8) * 8},${Math.floor(p.z / 8) * 8}`);
+      }
+    }
+  });
+
+  it('keeps tiles beyond the baked field, as their height is unknown', () => {
+    const tiles = new Float32Array([192, 0]);
+    expect(heights.cull(tiles, 1, new Frustum())).toBe(1);
+  });
+
+  it('drops the far meadow when looking at the feet, and nearly all when looking up', () => {
+    expect(look(0, -1.4).tiles.length).toBeLessThan(look(0, 0).tiles.length / 2);
+    // Only what grows around the viewer's own feet is given the benefit of the doubt.
+    expect(look(0, 1.5).tiles.length).toBeLessThanOrEqual(4);
+  });
+});
+
 describe('AdaptiveLoad', () => {
   const feed = (load: AdaptiveLoad, fps: number, seconds: number): number => {
     let changes = 0;
@@ -49,6 +102,12 @@ describe('AdaptiveLoad', () => {
     feed(load, 25, 60);
     expect(load.load.resolution).toBe(0.5);
     expect(load.load.density).toBeGreaterThan(0.3);
+  });
+
+  it('helps a device that is slower than four frames a second', () => {
+    const load = new AdaptiveLoad();
+    feed(load, 3, 20);
+    expect(load.load.resolution).toBe(0.5);
   });
 
   it('recovers, and ignores stalls such as a hidden tab', () => {
@@ -72,6 +131,9 @@ it('picks a tier from the device', () => {
   expect(pickTier(false, 8, 8)).toBe('high');
   expect(pickTier(true, 8, 8)).toBe('medium');
   expect(pickTier(true, 4, 2)).toBe('low');
+  expect(pickTier(true, 8, 4)).toBe('low'); // a budget phone, such as a Galaxy M12
+  expect(pickTier(false, 4, 2)).toBe('low');
+  expect(pickTier(false, 8, 4)).toBe('high');
 });
 
 it('builds noise that is deterministic, centred and tileable', () => {
@@ -85,6 +147,13 @@ it('builds noise that is deterministic, centred and tileable', () => {
   };
   expect(mean(0)).toBeGreaterThan(100);
   expect(mean(0)).toBeLessThan(156);
+});
+
+it('surveys the ground even where no worker will run', async () => {
+  const survey = startSurveys(['mirror']); // Node has no Worker
+  const { cells, positions, normals } = await survey('mirror');
+  expect(positions).toHaveLength((cells + 1) ** 2 * 3);
+  expect(normals.every(Number.isFinite)).toBe(true);
 });
 
 it('spaces the ground grid from edge to edge without folding', () => {

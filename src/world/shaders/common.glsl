@@ -50,11 +50,15 @@ float shadowMap(vec3 c) {
   return mix(mix(lit.x, lit.y, f.x), mix(lit.z, lit.w, f.x), f.y);
 }
 
-float shadowAt(vec3 p) {
-  float cloud = cloudShade(p.xz);
+// The shadows of trees and other solid things, without the clouds.
+float solidShadowAt(vec3 p) {
   vec3 c = (uShadowMatrix * vec4(p, 1.0)).xyz;
-  if (any(lessThan(c, vec3(0.0))) || any(greaterThan(c, vec3(1.0)))) return cloud;
-  return shadowMap(c) * cloud;
+  if (any(lessThan(c, vec3(0.0))) || any(greaterThan(c, vec3(1.0)))) return 1.0;
+  return shadowMap(c);
+}
+
+float shadowAt(vec3 p) {
+  return solidShadowAt(p) * cloudShade(p.xz);
 }
 
 // How much a slope of this normal catches the low sun.

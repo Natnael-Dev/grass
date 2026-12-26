@@ -7,28 +7,31 @@ const hash = (x: number, y: number, seed: number): number => {
 };
 const fade = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10);
 
-/** Per seed: the cell last asked about, and the gradients at its four corners. */
-interface Cell {
-  ix: number;
-  iy: number;
-  period: number;
+/** Per seed: the cells asked about lately, and the gradients at their four corners. */
+interface Cells {
+  /** ix, iy and period of the cell in every slot. */
+  key: Int32Array;
   g: Float64Array;
 }
-const cells: Cell[] = [];
+const SLOTS = 16; // along each side
+const cells: Cells[] = [];
 
-function cellAt(ix: number, iy: number, seed: number, period: number): Float64Array {
-  const cell = (cells[seed] ??= { ix: NaN, iy: 0, period: 0, g: new Float64Array(8) });
-  if (cell.ix === ix && cell.iy === iy && cell.period === period) return cell.g;
-  cell.ix = ix;
-  cell.iy = iy;
-  cell.period = period;
+/** Returns where in `g` the cell's gradients start. */
+function cellAt({ key, g }: Cells, ix: number, iy: number, seed: number, period: number): number {
+  const slot = (ix & (SLOTS - 1)) + (iy & (SLOTS - 1)) * SLOTS;
+  const k = slot * 3;
+  const at = slot * 8;
+  if (key[k] === ix && key[k + 1] === iy && key[k + 2] === period) return at;
+  key[k] = ix;
+  key[k + 1] = iy;
+  key[k + 2] = period;
   const wrap = (v: number): number => (period ? ((v % period) + period) % period : v);
-  for (let k = 0; k < 4; k++) {
-    const a = (hash(wrap(ix + (k & 1)), wrap(iy + (k >> 1)), seed) / 4294967296) * Math.PI * 2;
-    cell.g[k * 2] = Math.cos(a);
-    cell.g[k * 2 + 1] = Math.sin(a);
+  for (let c = 0; c < 4; c++) {
+    const a = (hash(wrap(ix + (c & 1)), wrap(iy + (c >> 1)), seed) / 4294967296) * Math.PI * 2;
+    g[at + c * 2] = Math.cos(a);
+    g[at + c * 2 + 1] = Math.sin(a);
   }
-  return cell.g;
+  return at;
 }
 
 /** 2D gradient noise in about [-0.7, 0.7]. A period makes it tile. `seed` is a small integer. */
@@ -38,12 +41,17 @@ export function noise2(x: number, y: number, seed = 0, period = 0): number {
   const fx = x - ix;
   const fy = y - iy;
   // Neighbouring points mostly share a cell, and the gradients are the expensive part.
-  const g = cellAt(ix, iy, seed, period);
+  const near = (cells[seed] ??= {
+    key: new Int32Array(SLOTS * SLOTS * 3).fill(-1), // no cell has a period of -1
+    g: new Float64Array(SLOTS * SLOTS * 8),
+  });
+  const k = cellAt(near, ix, iy, seed, period);
+  const { g } = near;
   const u = fade(fx);
-  const a = g[0]! * fx + g[1]! * fy;
-  const b = g[2]! * (fx - 1) + g[3]! * fy;
-  const c = g[4]! * fx + g[5]! * (fy - 1);
-  const d = g[6]! * (fx - 1) + g[7]! * (fy - 1);
+  const a = g[k]! * fx + g[k + 1]! * fy;
+  const b = g[k + 2]! * (fx - 1) + g[k + 3]! * fy;
+  const c = g[k + 4]! * fx + g[k + 5]! * (fy - 1);
+  const d = g[k + 6]! * (fx - 1) + g[k + 7]! * (fy - 1);
   const top = a + (b - a) * u;
   return top + (c + (d - c) * u - top) * fade(fy);
 }
@@ -52,7 +60,7 @@ export function noise2(x: number, y: number, seed = 0, period = 0): number {
  * Tileable RGBA noise shared by every shader.
  * R: broad fbm, G: fine fbm, B: Worley distance (stones, clods), A: white-ish grain.
  */
-export function buildNoiseTexture(size: number): Uint8Array {
+export function buildNoiseTexture(size: number): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(size * size * 4);
   const rnd = mulberry32(11);
   const cells = 14;

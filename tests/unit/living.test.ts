@@ -86,6 +86,19 @@ describe('Player at rest', () => {
   });
 });
 
+describe('Player on a seat', () => {
+  it('is no longer lying down', () => {
+    const p = new Player([]);
+    p.place(0, 0, 0, 0);
+    p.lying = true;
+    for (let i = 0; i < 200; i++) p.update(1 / 60, still);
+    expect(p.lie).toBeGreaterThan(0.9);
+    p.ride(BENCH.x, 2, BENCH.z);
+    expect(p.lying).toBe(false);
+    expect(p.lie).toBe(0);
+  });
+});
+
 describe('flora', () => {
   const beds = plantBeds(field, trees);
   const each = (id: string, check: (x: number, z: number) => void): number => {
@@ -124,7 +137,7 @@ describe('places', () => {
 
 describe('Atmosphere', () => {
   it('rains, dries, and leaves a rainbow behind by day only', () => {
-    const shared = createWorldUniforms(field);
+    const shared = createWorldUniforms();
     for (const mood of ['golden', 'night'] as const) {
       const sky = new Atmosphere(shared);
       sky.setMood(mood);
@@ -145,6 +158,17 @@ describe('Atmosphere', () => {
       expect(shared.uWet.value).toBe(0);
       expect(shared.uSunLight.value.x).toBeCloseTo(bright, 5);
     }
+  });
+});
+
+describe('Atmosphere, changing its mind', () => {
+  it('leaves no rainbow when the rain is called off at once', () => {
+    const sky = new Atmosphere(createWorldUniforms());
+    sky.toggleRain();
+    sky.update(0.1);
+    sky.toggleRain();
+    for (let i = 0; i < 100; i++) sky.update(0.1);
+    expect(sky.rainbow).toBe(0);
   });
 });
 

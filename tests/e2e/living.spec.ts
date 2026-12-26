@@ -149,6 +149,16 @@ test('keeps the cursor and the arrow keys for the camera panel', async ({ page }
   expect(Number(await zoom.inputValue())).toBeGreaterThan(0.5);
 });
 
+test('scrolls the journal with the arrow keys instead of walking', async ({ page }) => {
+  await open(page);
+  await page.keyboard.press('j');
+  await expect(page.locator('#pages')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(() => page.locator('#pages').evaluate((e) => e.scrollTop)).toBeGreaterThan(0);
+  await page.keyboard.press('j');
+  await expect(page.locator('#journal')).toBeHidden();
+});
+
 test('can still be muted when storage is blocked', async ({ page }) => {
   await page.addInitScript(() => {
     Storage.prototype.getItem = Storage.prototype.setItem = () => {
