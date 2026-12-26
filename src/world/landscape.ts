@@ -52,6 +52,7 @@ function meadowHeight(x: number, z: number): number {
     noise2(x / 24, z / 24, 2) * 2.1 +
     noise2(x / 9, z / 9, 5) * 0.3;
   const ring = smoothstep(105, 235, r);
+  if (ring === 0) return knolls;
   const mounds = 15 + noise2(x / 74, z / 74, 3) * 17 + Math.abs(noise2(x / 33, z / 33, 4)) * 9;
   return knolls * lerp(1, 0.5, ring) + ring * mounds;
 }

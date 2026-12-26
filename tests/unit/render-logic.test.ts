@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { buildNoiseTexture, noise2 } from '../../src/core/noise';
 import { AdaptiveLoad, pickTier } from '../../src/core/quality';
 import { collectTiles, TileHeights } from '../../src/world/tiles';
-import { warp } from '../../src/world/ground';
+import { warp } from '../../src/world/survey';
+import { startSurveys } from '../../src/world/surveyor';
 import { buildField, heightAt, WORLD_HALF } from '../../src/world/landscape';
 
 describe('collectTiles', () => {
@@ -146,6 +147,13 @@ it('builds noise that is deterministic, centred and tileable', () => {
   };
   expect(mean(0)).toBeGreaterThan(100);
   expect(mean(0)).toBeLessThan(156);
+});
+
+it('surveys the ground even where no worker will run', async () => {
+  const survey = startSurveys(['mirror']); // Node has no Worker
+  const { cells, positions, normals } = await survey('mirror');
+  expect(positions).toHaveLength((cells + 1) ** 2 * 3);
+  expect(normals.every(Number.isFinite)).toBe(true);
 });
 
 it('spaces the ground grid from edge to edge without folding', () => {

@@ -137,7 +137,7 @@ describe('places', () => {
 
 describe('Atmosphere', () => {
   it('rains, dries, and leaves a rainbow behind by day only', () => {
-    const shared = createWorldUniforms(field);
+    const shared = createWorldUniforms();
     for (const mood of ['golden', 'night'] as const) {
       const sky = new Atmosphere(shared);
       sky.setMood(mood);
@@ -163,7 +163,7 @@ describe('Atmosphere', () => {
 
 describe('Atmosphere, changing its mind', () => {
   it('leaves no rainbow when the rain is called off at once', () => {
-    const sky = new Atmosphere(createWorldUniforms(field));
+    const sky = new Atmosphere(createWorldUniforms());
     sky.toggleRain();
     sky.update(0.1);
     sky.toggleRain();

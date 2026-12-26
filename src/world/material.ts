@@ -10,15 +10,15 @@ import {
   RepeatWrapping,
   RGBAFormat,
   ShaderMaterial,
+  Texture,
   Vector3,
   Vector4,
   type IUniform,
   type ShaderMaterialParameters,
-  type Texture,
 } from 'three';
-import { buildNoiseTexture } from '../core/noise';
 import common from './shaders/common.glsl?raw';
 import { FIELD_HALF, SUN, type Field } from './landscape';
+import { NOISE_SIZE } from './survey';
 
 /** Uniform objects shared by reference across every world material. */
 export interface WorldUniforms {
@@ -37,14 +37,19 @@ export interface WorldUniforms {
   uWet: IUniform<number>;
 }
 
-export function createWorldUniforms(field: Field): WorldUniforms {
+/** Hands over the baked ground and the noise that every material reads. */
+export function fillWorldUniforms(
+  shared: WorldUniforms,
+  field: Field,
+  grain: Uint8Array<ArrayBuffer>,
+): void {
   const half = new Uint16Array(field.data.length);
   for (let i = 0; i < half.length; i++) half[i] = DataUtils.toHalfFloat(field.data[i]!);
   const fieldTexture = new DataTexture(half, field.size, field.size, RGBAFormat, HalfFloatType);
   fieldTexture.minFilter = fieldTexture.magFilter = LinearFilter;
   fieldTexture.needsUpdate = true;
 
-  const noise = new DataTexture(buildNoiseTexture(256), 256, 256, RGBAFormat);
+  const noise = new DataTexture(grain, NOISE_SIZE, NOISE_SIZE, RGBAFormat);
   noise.wrapS = noise.wrapT = RepeatWrapping;
   noise.magFilter = LinearFilter;
   noise.minFilter = LinearMipmapLinearFilter;
@@ -52,13 +57,19 @@ export function createWorldUniforms(field: Field): WorldUniforms {
   noise.anisotropy = 4;
   noise.needsUpdate = true;
 
+  shared.uField.value = fieldTexture;
+  shared.uNoise.value = noise;
+}
+
+/** Enough to compile materials with; `fillWorldUniforms` must follow before anything is drawn. */
+export function createWorldUniforms(): WorldUniforms {
   // Something valid to bind while the real shadow map is being drawn.
   const noShadow = new DepthTexture(1, 1);
   noShadow.needsUpdate = true;
 
   return {
-    uField: { value: fieldTexture },
-    uNoise: { value: noise },
+    uField: { value: new Texture() },
+    uNoise: { value: new Texture() },
     uShadow: { value: noShadow },
     uShadowMatrix: { value: new Matrix4() },
     uSun: { value: new Vector3(...SUN) },

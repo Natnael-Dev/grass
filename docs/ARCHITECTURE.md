@@ -44,6 +44,9 @@ scripts/             cloud bake, size check, performance measurement
   `texelFetch` and compared in our own code: the built-in shadow sampler, read from a vertex shader,
   crashed Direct3D on an AMD Radeon 780M. If you ever
   move the sun, this is the part to rethink. Leaves sway but their shadows do not.
+- **Loading overlaps its two slow halves.** Compiling the shaders takes a phone about as long as building the
+  world, and the driver does it on its own. So `createApp` submits each part's shaders as soon as they exist, and
+  the sums behind the ground and noise run in a worker (`survey.ts`), or on the main thread where none will start.
 - **Shaders are compiled for their real target.** A three.js program depends on whether it draws to the canvas or
   to a render target, so `Post.compile` binds the right one first. Otherwise everything compiles twice.
 - **Silence costs nothing.** While muted, the audio context is suspended or never made.

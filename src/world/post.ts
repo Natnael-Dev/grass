@@ -14,6 +14,7 @@ import {
   Vector3,
   WebGLRenderTarget,
   type IUniform,
+  type Object3D,
   type PerspectiveCamera,
   type Scene,
   type TextureDataType,
@@ -141,6 +142,14 @@ export class Post {
       : null;
     this.focus.uniforms.uDepth!.value = this.scene.depthTexture;
     this.grade.uniforms.uScene!.value = (this.blurred ?? this.scene).texture;
+  }
+
+  /** Hands part of the world's shaders to the driver, which compiles them while loading goes on. */
+  submit(part: Object3D, world: Scene, camera: PerspectiveCamera): void {
+    this.renderer.setRenderTarget(this.scene);
+    this.renderer.compile(part, camera, world);
+    this.renderer.setRenderTarget(null);
+    this.renderer.getContext().flush();
   }
 
   /** Compiles the world and every pass for the targets they will really be drawn to. */

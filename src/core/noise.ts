@@ -60,7 +60,7 @@ export function noise2(x: number, y: number, seed = 0, period = 0): number {
  * Tileable RGBA noise shared by every shader.
  * R: broad fbm, G: fine fbm, B: Worley distance (stones, clods), A: white-ish grain.
  */
-export function buildNoiseTexture(size: number): Uint8Array {
+export function buildNoiseTexture(size: number): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(size * size * 4);
   const rnd = mulberry32(11);
   const cells = 14;
